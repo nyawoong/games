@@ -1,0 +1,8 @@
+.npmrc
+node_modules/
+.npm-cache/
+dist/
+.env
+.env.*
+*.log
+.DS_Store
