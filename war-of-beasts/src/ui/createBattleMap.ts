@@ -1,28 +1,16 @@
 import Phaser from 'phaser';
-import { battleLayout as layout, battleTheme as theme } from '../config/battleLayout';
+import { battleLayout as layout } from '../config/battleLayout';
 import { battlePreview } from '../data/battlePreview';
 import { label } from './battlePrimitives';
 
+export const worldDepth = (footY: number) => 0.1 + footY / 1000;
+
 export function createBattleMap(scene: Phaser.Scene) {
-  const { field, river, buildings } = layout;
-  const g = scene.add.graphics();
-  g.fillStyle(0x34413e).fillRoundedRect(field.x, field.y, field.width, field.height, 12);
-  g.fillStyle(theme.enemy, 0.07).fillRect(field.x, field.y, field.width, river.y - field.y);
-  g.fillStyle(theme.ally, 0.07).fillRect(field.x, river.y + river.height, field.width, field.y + field.height - river.y - river.height);
-  g.fillStyle(0x31616e).fillRect(field.x, river.y, field.width, river.height);
-  g.lineStyle(2, 0x68949a, 0.45);
-  for (const offset of [13, 28, 43]) g.lineBetween(field.x, river.y + offset, field.x + field.width, river.y + offset);
-  for (const x of river.bridgeXs) {
-    g.fillStyle(0x9c8b6d).fillRect(x - river.bridgeWidth / 2, river.y - river.bridgeOverhang, river.bridgeWidth, river.height + river.bridgeOverhang * 2);
-    g.lineStyle(3, 0xc6b68f);
-    g.lineBetween(x - river.bridgeWidth / 2, river.y - river.bridgeOverhang, x - river.bridgeWidth / 2, river.y + river.height + river.bridgeOverhang);
-    g.lineBetween(x + river.bridgeWidth / 2, river.y - river.bridgeOverhang, x + river.bridgeWidth / 2, river.y + river.height + river.bridgeOverhang);
-    g.lineStyle(1, 0x665b49);
-    for (let y = river.y; y < river.y + river.height + river.bridgeOverhang; y += 12) g.lineBetween(x - river.bridgeWidth / 2, y, x + river.bridgeWidth / 2, y);
-  }
+  const { field, buildings } = layout;
+  scene.add.image(field.x, field.y, 'palace-field').setOrigin(0).setDisplaySize(field.width, field.height).setDepth(-1);
   const targets = [];
   for (const side of ['enemy', 'ally'] as const) {
-    const color = theme[side];
+    const color = side === 'ally' ? 0x3475b5 : 0xb63c39;
     const positions = buildings[side];
     for (const building of [{ ...positions.palace, kind: 'palace' as const }, ...positions.towers.map(p => ({ ...p, kind: 'tower' as const }))]) {
       const art = scene.add.graphics();
@@ -30,24 +18,39 @@ export function createBattleMap(scene: Phaser.Scene) {
       const size = kind === 'palace' ? buildings.palaceSize : buildings.towerSize;
       const hp: number = battlePreview.buildingHealth[kind];
       const d = buildings.decoration;
-      const roofOverhang = size.width * d.roofOverhangRatio;
-      art.fillStyle(0x0b171b, 0.3).fillEllipse(x, y + size.height / 2, size.width + roofOverhang * 2, d.shadowHeight);
-      art.fillStyle(color).fillRoundedRect(x - size.width / 2, y - size.height / 2, size.width, size.height, 5);
-      art.fillStyle(0x253a3d).fillTriangle(x - size.width / 2 - roofOverhang, y - size.height / 2 + size.height * d.roofBaseRatio, x, y - size.height / 2 - size.height * d.roofRiseRatio, x + size.width / 2 + roofOverhang, y - size.height / 2 + size.height * d.roofBaseRatio);
-      const name = label(scene, x, y, kind === 'palace' ? '궁궐' : '망루', 18, '#15272c');
+      const right = kind === 'tower' && x > layout.width / 2;
+      const artWidth = kind === 'palace' ? (side === 'enemy' ? 360 : 267) : (side === 'enemy' ? 98 : 94);
+      const artHeight = kind === 'palace' ? (side === 'enemy' ? 150 : 137) : 115;
+      const key = `${side}-${kind}${right ? '-right' : ''}`;
+      const footY = y + size.height / 2;
+      const image = scene.add.image(x, footY, kind === 'tower' ? `${key}-empty` : key).setOrigin(.5,1);
+      const archer = kind === 'tower' ? scene.add.image(x, footY-artHeight, `${key}-archer`).setOrigin(.5,0).setDisplaySize(artWidth,artHeight).setDepth(worldDepth(footY)+.0001) : undefined;
+      const archerScale = archer?.scaleX ?? 1;
+      const archerScaleY = archer?.scaleY ?? 1;
+      const archerY = footY-artHeight;
+      const aim = (tx:number) => {
+        if (!archer) return {x:x+(tx<x?-artWidth*.23:artWidth*.23),y:footY-artHeight*.48};
+        const left=tx<x;
+        archer.setFlipX(left !== right).setPosition(x,archerY).setScale(archerScale,archerScaleY);
+        scene.tweens.killTweensOf(archer);
+        scene.tweens.add({targets:archer,x:x+(left?2:-2),duration:110,yoyo:true,onComplete:()=>{archer.setX(x);}});
+        return {x:x+(left?-artWidth*.23:artWidth*.23),y:archerY+artHeight*.23};
+      };
+      image.setDisplaySize(artWidth, artHeight).setDepth(worldDepth(footY));
+      art.fillStyle(0x0b171b, .22).fillEllipse(x, y + size.height / 2, size.width, 9).setDepth(-.5);
       const barY = y + size.height / 2 + d.healthGap;
-      const barWidth = size.width + 4;
+      const barWidth = kind === 'palace' ? 160 : 84;
       const barX = x - barWidth / 2;
       const bar = scene.add.graphics().setDepth(2);
       const hpText = label(scene, x, barY + d.healthHeight / 2, `${hp}`, 14, '#ffffff')
-        .setStroke('#15272c', 2).setFontStyle('bold').setDepth(3);
-      const damage = scene.add.graphics();
+        .setFontStyle('bold').setDepth(3);
+      const damage = scene.add.graphics().setDepth(1);
       let destroyed = false;
-      const target = { x, y, side, kind, hp, maxHp: hp, width: size.width, height: size.height, refresh() {
+      const target = { x, y, side, kind, hp, maxHp: hp, width: size.width, height: size.height, aim, refresh() {
         bar.clear();
         if (this.hp <= 0) {
           if(destroyed)return; destroyed=true;
-          art.setVisible(false); name.setVisible(false); hpText.setVisible(false); damage.clear();
+          art.setVisible(false); image.setVisible(false); if(archer){scene.tweens.killTweensOf(archer);archer.setVisible(false);} hpText.setVisible(false); damage.clear();
           const w=size.width, h=size.height;
           damage.fillStyle(0x17282d,0.6).fillEllipse(x,y+h/3,w+12,h/2);
           damage.fillStyle(0x75675b).fillPoints([{x:x-w/2,y:y+h/2},{x:x-w/2,y:y-h/8},{x:x-w/4,y:y+h/12},{x:x-w/8,y:y-h/3},{x:x+w/8,y:y+h/10},{x:x+w/3,y:y-h/10},{x:x+w/2,y:y+h/2}].map(p=>new Phaser.Math.Vector2(p.x,p.y)),true);
@@ -57,13 +60,15 @@ export function createBattleMap(scene: Phaser.Scene) {
           scene.tweens.add({targets:dust,alpha:0,duration:350,onComplete:()=>dust.destroy()});
           return;
         }
+        damage.clear(); image.clearTint(); archer?.clearTint();
         if(this.hp<=hp/2){
-          damage.clear().fillStyle(0x101f25,0.27).fillRoundedRect(x-size.width/2,y-size.height/2,size.width,size.height,5);
+          image.setTint(0xaaa49a); archer?.setTint(0xaaa49a);
+          
           damage.lineStyle(2,0x302923,0.9).beginPath().moveTo(x+size.width/4,y-size.height/2).lineTo(x+size.width/10,y-4).lineTo(x+size.width/4,y+4).lineTo(x+size.width/8,y+size.height/2).strokePath();
         }
-        bar.fillStyle(0x101f25).fillRoundedRect(barX, barY, barWidth, d.healthHeight, 3);
+        bar.fillStyle(0x101f25).fillRoundedRect(barX, barY, barWidth, d.healthHeight, d.healthHeight / 2);
         const fillWidth = (barWidth - 4) * Phaser.Math.Clamp(this.hp / hp, 0, 1);
-        if (fillWidth > 0) bar.fillStyle(color).fillRect(barX + 2, barY + 2, fillWidth, d.healthHeight - 4);
+        if (fillWidth > 0) bar.fillStyle(color).fillRoundedRect(barX + 2, barY + 2, fillWidth, d.healthHeight - 4, Math.min(fillWidth / 2, (d.healthHeight - 4) / 2));
         hpText.setText(String(Math.ceil(this.hp)));
       }};
       target.refresh();
