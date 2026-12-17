@@ -1,3 +1,4 @@
+import {paintCard,cardContents} from './characterCardArt';
 import Phaser from 'phaser';
 import { readHand } from './handPreference';
 import { battleLayout, battleTheme as theme } from '../config/battleLayout';
@@ -21,14 +22,16 @@ export class CharacterCardTray {
     this.evolved.add(index);
     this.evolutionLabels[index].setText(remaining>0?`${remaining}초`:elementInfo[element].name).setColor('#'+elementInfo[element].color.toString(16));
     this.costs[index]=characters[index].cost;
-    this.costLabels[index].setText(`${this.costs[index]}엽전`);if(this.selected===index&&this.costs[index]>this.coins)this.selected=-1;this.refresh();
+    this.costLabels[index].setText(String(this.costs[index]));if(this.selected===index&&this.costs[index]>this.coins)this.selected=-1;this.refresh();
   }
+  private nextPreview?: Phaser.GameObjects.Container;
+  private nextIndex = -2;
   private selected = -1;
   private gesture?: { id: number; x: number; y: number; mode: "pending" | "ignored" | "deploy"; index: number };
   private readonly content: Phaser.GameObjects.Container;
   private readonly groups: Phaser.GameObjects.GameObject[][] = [];
   private coins = 5;
-  private readonly frames: Phaser.GameObjects.Rectangle[] = [];
+  private readonly frames: Phaser.GameObjects.Graphics[] = [];
   private readonly area = battleLayout.cards;
   private readonly cardWidth = (this.area.width - this.area.gap * (this.area.visible - 1)) / this.area.visible;
   private spellGroups: Phaser.GameObjects.Container[] = [];
@@ -43,47 +46,52 @@ export class CharacterCardTray {
   get selectedSpell(){return this.spellIndex;}
   private indexAt(slot:number){return this.deck[slot]??-1;}
   reveal(){this.revealed=true;this.spellGroups.forEach(g=>g.setVisible(true));}
-  rotate(index:number){const at=this.deck.indexOf(index);if(at<0)return;this.deck.splice(at,1);this.deck.push(index);this.clearSelection();this.layoutCards();}
+  rotate(index:number){const at=this.deck.indexOf(index);if(at<0)return;this.deck.splice(at,1);this.deck.push(index);this.clearSelection();this.layoutCards();this.updateNextPreview();}
   private layoutCards(){this.groups.forEach((group,i)=>{const slot=this.deck.indexOf(i);const x=Math.max(0,slot)*(this.cardWidth+this.area.gap);const delta=x-this.frames[i].x;group.forEach(o=>{const v=o as Phaser.GameObjects.Rectangle;v.x+=delta;v.setVisible(slot>=0&&slot<this.area.visible);});});}
+  private updateNextPreview(){
+    const index=this.indexAt(this.area.visible);
+    if(index===this.nextIndex)return;
+    this.nextIndex=index;
+    this.nextPreview?.destroy(true);
+    this.nextPreview=undefined;
+    if(index<0)return;
+    const scene=this.content.scene;
+    const scale=38/this.area.height;
+    const right=this.area.x+this.area.width;
+    const y=this.area.y-39;
+    const group=scene.add.container(right-this.cardWidth*scale,y).setDepth(19);
+    const frame=scene.add.graphics();
+    paintCard(frame,this.cardWidth,this.area.height,false);
+    const contents=cardContents(scene,this.cardWidth,this.area.height,index);
+    group.add([frame,...contents.objects]);
+    group.setScale(scale);
+    this.nextPreview=group;
+  }
   setSpellBlocked(v:boolean){this.spellBlocked=v;if(v)this.spellIndex=-1;this.refresh();}
   setCooldown(f:number){this.cooldown=Phaser.Math.Clamp(f,0,1);this.setSpellBlocked(f>0);}
   spellHit(p:Phaser.Input.Pointer){return this.revealed?this.spellGroups.findIndex(g=>Math.hypot(p.x-g.x,p.y-g.y)<=32):-1;}
 
   constructor(scene: Phaser.Scene, private readonly deploy?: { preview: (p: Phaser.Input.Pointer, c: typeof characters[number]) => void; drop: (p: Phaser.Input.Pointer, c: typeof characters[number]) => void; cancel: () => void; evolve: (index:number)=>void; spell: (index:number,p?:Phaser.Input.Pointer)=>void; spellPreview:(index:number,p:Phaser.Input.Pointer)=>void }, private readonly deck:number[]=characters.map((_,i)=>i), private readonly spellCards:{name:string;cost:number;icon:string}[]=[]) {
     const a = this.area;
-    this.content = scene.add.container(a.x, a.y);
+    this.content = scene.add.container(a.x, a.y).setDepth(15);
     const shimmer=()=>this.refresh(scene.time.now);
     scene.events.on(Phaser.Scenes.Events.UPDATE,shimmer);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>scene.events.off(Phaser.Scenes.Events.UPDATE,shimmer));
-    characters.forEach((character, index) => {
+    characters.forEach((_character, index) => {
       const slot=this.deck.indexOf(index);
       const x = Math.max(0,slot) * (this.cardWidth + a.gap);
-      const frame = scene.add.rectangle(x, 0, this.cardWidth, a.height, theme.panel).setOrigin(0).setStrokeStyle(1, 0x4b6265);
-      this.frames.push(frame);
-      const figure = scene.add.graphics();
-      figure.fillStyle(character.color).fillRoundedRect(x + this.cardWidth / 2 - 18, 38, 36, 26, 8);
-      figure.fillCircle(x + this.cardWidth / 2, 30, 19);
-      if (character.id === 'rabbit') {
-        figure.fillEllipse(x + this.cardWidth / 2 - 9, 10, 10, 23);
-        figure.fillEllipse(x + this.cardWidth / 2 + 9, 10, 10, 23);
-      } else {
-        figure.fillCircle(x + this.cardWidth / 2 - 15, 16, 8);
-        figure.fillCircle(x + this.cardWidth / 2 + 15, 16, 8);
-      }
-      figure.fillStyle(0x203137).fillCircle(x + this.cardWidth / 2 - 6, 30, 2).fillCircle(x + this.cardWidth / 2 + 6, 30, 2);
-      const evolution=label(scene,x+this.cardWidth-23,12,'',14,'#f3ce55');
-      const cost=label(scene,x+this.cardWidth/2,124,`${character.cost}엽전`,16,'#d7bb72');
-      this.evolutionLabels.push(evolution);this.costLabels.push(cost);
-      const art=character.id==='bear'&&scene.textures.exists('bear-portrait')?scene.add.image(x+this.cardWidth/2,36,'bear-portrait').setDisplaySize(57,60):figure;
-      if(art!==figure)figure.destroy();
-      const group = [frame, art,evolution,
-        label(scene, x + this.cardWidth / 2, 76, character.name, 14, '#a4b7b5'),
-        label(scene, x + this.cardWidth / 2, 99, character.job, 20),
-        cost];
+      const frame=scene.add.graphics().setPosition(x,0);paintCard(frame,this.cardWidth,a.height,false);this.frames.push(frame);
+      const contents=cardContents(scene,this.cardWidth,a.height,index);
+      const evolution=label(scene,17,15,'',12,'#f3ce55');
+      this.evolutionLabels.push(evolution);this.costLabels.push(contents.cost);
+      const group=[frame,...contents.objects,evolution];
+      group.slice(1).forEach(o=>{o.x+=x;});
       this.groups.push(group);
       this.content.add(group);
-      if(slot<0||slot>=a.visible)group.forEach(o=>(o as Phaser.GameObjects.Rectangle).setVisible(false));
+      if(slot<0||slot>=a.visible)group.forEach(o=>o.setVisible(false));
     });
+    label(scene,a.x+a.width-48,a.y-20,'다음',15).setOrigin(1,.5).setDepth(19);
+    this.updateNextPreview();
     this.spellCards.forEach((spell,i)=>{const x=readHand()==='left'?52:488;const group=scene.add.container(x,550+i*82).setDepth(12);group.add(scene.add.circle(0,0,30,0x263b36).setStrokeStyle(2,theme.gold));const art=scene.add.graphics().setPosition(0,-5);drawSpellIcon(art,spell.icon);group.add(art);this.spellArt.push(art);group.add(label(scene,0,18,String(spell.cost),13,'#d7bb72'));const ring=scene.add.graphics();group.add(ring);this.rings.push(ring);const timer=label(scene,0,18,'',13,'#ffffff');group.add(timer);this.spellTimers.push(timer);group.setVisible(false);this.spellGroups.push(group);});
     scene.input.on('pointerdown', this.down, this);
     scene.input.on('pointermove', this.move, this);
@@ -106,11 +114,11 @@ export class CharacterCardTray {
     if (this.selection && (this.costs[this.selected] > value || this.canEvolve(this.selected))) this.selected = -1;
     this.refresh();
   }
-  private refresh(now=0): void {
+  private refresh(now=this.content.scene.time.now): void {
     this.spellGroups.forEach((g,i)=>{g.setVisible(this.revealed).setAlpha(1);this.spellArt[i].setAlpha(this.locked||this.spellBlocked||this.coins<this.spellCards[i].cost?.5:1);(g.list[0] as Phaser.GameObjects.Arc).setStrokeStyle(this.spellIndex===i?4:2,theme.gold);(g.list[2] as Phaser.GameObjects.Text).setVisible(this.cooldown===0);this.spellTimers[i].setText(this.cooldown>0?`${Math.ceil(this.cooldown*20)}s`:'');const r=this.rings[i];r.clear();r.lineStyle(4,0x53605b).strokeCircle(0,0,34);r.lineStyle(4,0xf5d77b);r.beginPath();r.arc(0,0,34,-Math.PI/2,-Math.PI/2+Math.PI*2*(1-this.cooldown));r.strokePath();});
-    this.frames.forEach((frame, i) => {const ready=this.canEvolve(i);frame.setStrokeStyle(ready?3:i===this.selected?3:1,ready?0xffd76a:i===this.selected?theme.gold:0x4b6265,ready?.65+.35*Math.sin(now/150):1);frame.setFillStyle(ready?0x66532f:theme.panel);});
+    this.frames.forEach((frame,i)=>{const ready=this.canEvolve(i);paintCard(frame,this.cardWidth,this.area.height,!ready&&i===this.selected);if(ready){frame.clear();frame.fillStyle(0x25374c).fillRoundedRect(0,0,this.cardWidth,this.area.height,9);drawEnergy(frame,this.cardWidth,this.area.height,now);}else if(i===this.selected)drawSweep(frame,this.cardWidth,this.area.height,now);});
     this.groups.forEach((group, i) => group.forEach(obj => {
-      (obj as Phaser.GameObjects.Rectangle | Phaser.GameObjects.Graphics | Phaser.GameObjects.Text).setAlpha(this.canEvolve(i) || this.costs[i] <= this.coins ? 1 : 0.4);
+      (obj as Phaser.GameObjects.Rectangle | Phaser.GameObjects.Graphics | Phaser.GameObjects.Text).setAlpha(this.canEvolve(i) || this.costs[i] <= this.coins ? 1 : 0.5);
     }));
   }
   private inside(p: Phaser.Input.Pointer): boolean {
@@ -160,4 +168,25 @@ function drawSpellIcon(g:Phaser.GameObjects.Graphics,id:string):void {
     case 'rocks': g.fillStyle(0x999b9b).fillCircle(-7,5,11).fillCircle(8,-6,10);g.lineStyle(3,0xd1c8b5).lineBetween(-12,0,-4,-5).lineBetween(3,-10,10,-13);break;
     case 'heal': g.fillStyle(0xffdc63).fillRoundedRect(-5,-17,10,34,3).fillRoundedRect(-17,-5,34,10,3);break;
   }
+}
+
+// Animated hand-drawn energy tongues; no external game sprites.
+function drawEnergy(g:Phaser.GameObjects.Graphics,w:number,h:number,t:number){
+  // Layered, animated flame tongues replace the metallic border on all four edges.
+  const phase=t/1000;
+  const flame=(x:number,y:number,nx:number,ny:number,j:number)=>{
+    const q=.5+.5*Math.sin(phase*15+j*2.37), r=.5+.5*Math.sin(phase*23+j*1.71);
+    const reach=5+q*8, drift=3+r*5, tx=-ny,ty=nx;
+    for(const [color,k] of [[0xc42c12,1],[0xff6514,.78],[0xffc62c,.49],[0xfff3b0,.22]]){
+      const pt=(u:number,v:number)=>new Phaser.Math.Vector2(x+tx*u+nx*v,y+ty*u+ny*v);
+      g.fillStyle(color,.96).fillPoints([pt(-5, -2),pt(-4,reach*k*.45),pt(drift-5,reach*k),pt(drift,reach*k*.48),pt(5,reach*k*.65),pt(6,-2)],true);
+    }
+  };
+  for(let j=0;j<Math.ceil(w/8);j++){const x=4+j*(w-8)/Math.max(1,Math.ceil(w/8)-1);flame(x,3,0,-1,j);flame(x,h-3,0,1,j+40);}
+  for(let j=0;j<Math.ceil(h/8);j++){const y=5+j*(h-10)/Math.max(1,Math.ceil(h/8)-1);flame(3,y,-1,0,j+80);flame(w-3,y,1,0,j+120);}
+}
+export function drawSweep(g:Phaser.GameObjects.Graphics,w:number,h:number,t:number){
+  const a=4,b=w-4,c=h-4,p=2*(b-a+c-a);
+  const point=(d:number)=>{d=(d+p)%p;if(d<b-a)return [a+d,a];d-=b-a;if(d<c-a)return [b,a+d];d-=c-a;if(d<b-a)return [b-d,c];return [a,c-(d-(b-a))];};
+  for(let j=0;j<24;j++){const d=(t/1800%1)*p-j*2;const [x,y]=point(d),[xx,yy]=point(d-2);g.lineStyle(4,0xfff4c2,1-j/24).lineBetween(x,y,xx,yy);}
 }

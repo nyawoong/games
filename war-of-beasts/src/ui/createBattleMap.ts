@@ -7,6 +7,9 @@ export const worldDepth = (footY: number) => 0.1 + footY / 1000;
 
 export function createBattleMap(scene: Phaser.Scene) {
   const { field, buildings } = layout;
+  // Extend the scenery behind the lower overlay without stretching the playable map.
+  scene.add.image(0,0,'palace-field').setOrigin(0).setDisplaySize(layout.width,layout.height).setDepth(-3).setTint(0x555555);
+  scene.add.rectangle(layout.width/2,layout.cards.y+layout.cards.height/2-20,layout.width,layout.cards.height+48,0x101c2c,.68).setDepth(-2);
   scene.add.image(field.x, field.y, 'palace-field').setOrigin(0).setDisplaySize(field.width, field.height).setDepth(-1);
   const targets = [];
   for (const side of ['enemy', 'ally'] as const) {
@@ -46,11 +49,21 @@ export function createBattleMap(scene: Phaser.Scene) {
         .setFontStyle('bold').setDepth(3);
       const damage = scene.add.graphics().setDepth(1);
       let destroyed = false;
-      const target = { x, y, side, kind, hp, maxHp: hp, width: size.width, height: size.height, aim, refresh() {
+      let hitAt = -1000, hitColor = 0xffffff;
+      const flash = scene.add.image(x, footY, image.texture.key).setOrigin(.5,1).setDisplaySize(artWidth,artHeight).setDepth(worldDepth(footY)+.00005).setAlpha(0);
+      const archerFlash = archer ? scene.add.image(x, archerY, archer.texture.key).setOrigin(.5,0).setDisplaySize(artWidth,artHeight).setDepth(worldDepth(footY)+.00015).setAlpha(0) : undefined;
+      const target = { x, y, side, kind, hp, maxHp: hp, width: size.width, height: size.height, aim, hitFlash(now:number, color:number) { hitAt=now; hitColor=color; }, updateFlash(now:number) {
+        const age=now-hitAt;
+        const hit=age>=0&&age<200;
+        const alpha=this.hp<=0?0:hit?.48*(1-age/200):this.hp<=hp*.3?.12*(1+Math.sin(now/220))/2:0;
+        const tint=hit?hitColor:0xff4949;
+        flash.setTint(tint).setTintMode(Phaser.TintModes.FILL).setAlpha(alpha);
+        if(archer&&archerFlash)archerFlash.setPosition(archer.x,archer.y).setFlipX(archer.flipX).setTint(tint).setTintMode(Phaser.TintModes.FILL).setAlpha(alpha);
+      }, refresh() {
         bar.clear();
         if (this.hp <= 0) {
           if(destroyed)return; destroyed=true;
-          art.setVisible(false); image.setVisible(false); if(archer){scene.tweens.killTweensOf(archer);archer.setVisible(false);} hpText.setVisible(false); damage.clear();
+          flash.setAlpha(0); archerFlash?.setAlpha(0); art.setVisible(false); image.setVisible(false); if(archer){scene.tweens.killTweensOf(archer);archer.setVisible(false);} hpText.setVisible(false); damage.clear();
           const w=size.width, h=size.height;
           damage.fillStyle(0x17282d,0.6).fillEllipse(x,y+h/3,w+12,h/2);
           damage.fillStyle(0x75675b).fillPoints([{x:x-w/2,y:y+h/2},{x:x-w/2,y:y-h/8},{x:x-w/4,y:y+h/12},{x:x-w/8,y:y-h/3},{x:x+w/8,y:y+h/10},{x:x+w/3,y:y-h/10},{x:x+w/2,y:y+h/2}].map(p=>new Phaser.Math.Vector2(p.x,p.y)),true);
@@ -62,7 +75,7 @@ export function createBattleMap(scene: Phaser.Scene) {
         }
         damage.clear(); image.clearTint(); archer?.clearTint();
         if(this.hp<=hp/2){
-          image.setTint(0xaaa49a); archer?.setTint(0xaaa49a);
+
           
           damage.lineStyle(2,0x302923,0.9).beginPath().moveTo(x+size.width/4,y-size.height/2).lineTo(x+size.width/10,y-4).lineTo(x+size.width/4,y+4).lineTo(x+size.width/8,y+size.height/2).strokePath();
         }

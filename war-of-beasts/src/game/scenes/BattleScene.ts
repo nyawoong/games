@@ -1,3 +1,33 @@
+import deerWalk from '../../assets/deer-walk.png';
+import deerAttack from '../../assets/deer-attack.png';
+import deerIdle from '../../assets/deer-idle.png';
+import deerHit from '../../assets/deer-hit.png';
+import boarWalk from '../../assets/boar-walk.png';
+import boarHit from '../../assets/boar-hit.png';
+import boarAttack from '../../assets/boar-attack.png';
+import boarIdle from '../../assets/boar-idle.png';
+import owlWalk from '../../assets/owl-walk.png';
+import owlAttack from '../../assets/owl-attack.png';
+import owlHit from '../../assets/owl-hit.png';
+import owlIdle from '../../assets/owl-idle.png';
+import catWalk from '../../assets/cat-walk.png';
+import catAttack from '../../assets/cat-attack.png';
+import catHit from '../../assets/cat-hit.png';
+import catIdle from '../../assets/cat-idle.png';
+import rabbitWalk from '../../assets/rabbit-walk.png';
+import rabbitAttack from '../../assets/rabbit-attack.png';
+import rabbitHit from '../../assets/rabbit-hit.png';
+import rabbitIdle from '../../assets/rabbit-idle.png';
+import foxWalk from '../../assets/fox-walk.png';
+import foxIdle from '../../assets/fox-idle.png';
+import foxAttack from '../../assets/fox-attack.png';
+import foxHit from '../../assets/fox-hit.png';
+import tigerWalk from '../../assets/tiger-walk.png';
+import tigerAttack from '../../assets/tiger-attack.png';
+import tigerHit from '../../assets/tiger-hit.png';
+import tigerIdle from '../../assets/tiger-idle.png';
+import {blurBehindModal} from '../../ui/modalBlur';
+import {loadCardPortraits} from '../../ui/characterCardArt';
 import archAsset00 from "../../assets/ally-tower-empty.png";
 import archAsset01 from "../../assets/ally-tower-archer.png";
 import archAsset10 from "../../assets/ally-tower-right-empty.png";
@@ -13,6 +43,10 @@ import building1 from "../../assets/ally-palace.png";
 import building2 from "../../assets/enemy-tower.png";
 import building3 from "../../assets/ally-tower.png";
 import palaceField from '../../assets/palace-field.png';
+import bearIdle from '../../assets/bear-idle.png';
+import bearGuard from '../../assets/bear-guard.png';
+import bearAttack from '../../assets/bear-attack.png';
+import bearHit from '../../assets/bear-hit.png';
 import bearWalk from '../../assets/bear-walk.png';
 import bearPortrait from '../../assets/bear-portrait.png';
 import { BattleAudio } from '../../audio/BattleAudio';
@@ -28,11 +62,11 @@ import { Element, Evolution, elements, elementInfo, advantage, randomElement, ev
 export type Spell = 'fire'|'fog'|'march'|'wall'|'arrows'|'lightning'|'rocks'|'heal';
 const targeted=(s:Spell)=>s!=='march'&&s!=='wall';
 export const spells: Record<Spell,{name:string;cost:number;cooldown:number;desc:string}> = {
- fire:{name:'화공',cost:4,cooldown:20000,desc:'화염 영역 6초'}, fog:{name:'안개',cost:3,cooldown:20000,desc:'원거리 보호 영역 10초'}, march:{name:'진군',cost:3,cooldown:20000,desc:'이동 +30% · 12초'}, wall:{name:'철벽',cost:3,cooldown:20000,desc:'피해 -30% · 12초'}, arrows:{name:'화살비',cost:3,cooldown:20000,desc:'화살비 3초'}, lightning:{name:'낙뢰',cost:4,cooldown:20000,desc:'피해 400'}, rocks:{name:'낙석',cost:4,cooldown:20000,desc:'낙석 영역 3초 · 기절 3초'}, heal:{name:'구호',cost:3,cooldown:20000,desc:'회복 영역 6초'}
+ fire:{name:'화공',cost:4,cooldown:20000,desc:'화염 영역 6초'}, fog:{name:'운무',cost:3,cooldown:20000,desc:'원거리 보호 영역 10초'}, march:{name:'진군',cost:3,cooldown:20000,desc:'이동 +30% · 12초'}, wall:{name:'철벽',cost:3,cooldown:20000,desc:'피해 -30% · 12초'}, arrows:{name:'천궁',cost:3,cooldown:20000,desc:'화살비 3초'}, lightning:{name:'천벌',cost:4,cooldown:20000,desc:'피해 400'}, rocks:{name:'산붕',cost:4,cooldown:20000,desc:'낙석 영역 3초 · 기절 3초'}, heal:{name:'회생',cost:3,cooldown:20000,desc:'회복 영역 6초'}
 };
 type Point = { x: number; y: number };
-type Unit = { sprite?:Phaser.GameObjects.Image; facing?:number; walkPhase?:number; attackUntil?:number; body: Phaser.GameObjects.Container; art: Phaser.GameObjects.Graphics; bar: Phaser.GameObjects.Graphics; path: Point[]; speed: number; side: 'ally'|'enemy'; hp:number; maxHp:number; attack:number; range:number; interval:number; next:number; id:string; element?:Element; slowUntil:number; curseUntil?:number; stunUntil?:number; deepSlowUntil?:number; cost:number; lastTarget?:Unit|Building; streak?:number; charged?:boolean; revealUntil?:number; weakenUntil?:number; armorUntil?:number; healBlockUntil?:number; shield?:number; ambush?:boolean; skillReady?:number; rootUntil?:number; buffUntil?:number; idleAnchor?:Point };
-export const stats: Record<string,number[]> = { bear:[900,65,22,1000], tiger:[550,120,24,850], rabbit:[260,85,125,900], fox:[300,140,105,1300], cat:[350,110,22,650], owl:[340,45,124,1000], boar:[1100,180,25,1200], deer:[320,55,100,1100] };
+type Unit = { jump?:{from:Point;to:Point;at:number}; jumpX?:number; sprite?:Phaser.GameObjects.Image; facing?:number; walkPhase?:number; attackUntil?:number; hitUntil?:number; guardUntil?:number; attackFacing?:number; body: Phaser.GameObjects.Container; art: Phaser.GameObjects.Graphics; bar: Phaser.GameObjects.Graphics; path: Point[]; speed: number; side: 'ally'|'enemy'; hp:number; maxHp:number; attack:number; range:number; interval:number; next:number; id:string; element?:Element; slowUntil:number; curseUntil?:number; stunUntil?:number; deepSlowUntil?:number; cost:number; lastTarget?:Unit|Building; streak?:number; charged?:boolean; revealUntil?:number; weakenUntil?:number; armorUntil?:number; healBlockUntil?:number; shield?:number; ambush?:boolean; skillReady?:number; rootUntil?:number; buffUntil?:number; idleAnchor?:Point; stalledMs?:number; bridgeX?:number; chase?:Unit; laneWait?:boolean; laneReason?:string; combatHold?:boolean; };
+export const stats: Record<string,number[]> = { bear:[600,65,22,1000], tiger:[550,120,24,850], rabbit:[260,85,125,900], fox:[300,140,105,1300], cat:[350,110,22,650], owl:[100,45,124,1000], boar:[999,180,25,1200], deer:[320,55,100,1100] };
 export const speeds: Record<string, number> = { bear: 42, tiger: 66, rabbit: 78, fox: 54, cat: 90, owl: 54, boar: 48, deer: 54 };
 // Role counters apply to units only, independently of elemental advantage.
 export const roleCounters: Record<string, readonly string[]> = {
@@ -71,6 +105,7 @@ function route(start: Point, end: Point, buildings: Building[], side: Unit['side
 }
 export class BattleScene extends Phaser.Scene {
   private ended = false;
+  private laneDebugAt=0;
   private audio = new BattleAudio();
   private activeFormations = new Set<string>();
   private zones: {spell:Spell;side:Unit['side'];p:Point;r:number;end:number;next:number;g:Phaser.GameObjects.Graphics;hit:Set<Unit>;fired?:boolean}[]=[];
@@ -104,6 +139,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.zones=this.zones.filter(z=>z.end>this.elapsed);
   }
+  private formationHud!: ReturnType<typeof createBattleHud>;
   private formationLabels!: Record<Unit['side'], Phaser.GameObjects.Text>;
   private regenAt = 0;
   private buildingSlow = new Map<Building,number>();
@@ -127,6 +163,7 @@ export class BattleScene extends Phaser.Scene {
       this.formationLabels[side].setText(active.map(e=>names[e]).join(' · ')).setVisible(active.length>0);
     }
     this.activeFormations=current;
+    this.formationHud.setFormations(elements.map(e=>new Set(this.units.filter(u=>u.hp>0&&u.side==='ally'&&u.element===e).map(u=>u.id)).size));
     for(const [u,b] of this.burns){
       if(u.hp<=0){this.burns.delete(u);continue;}
       if(this.elapsed>=b.next){this.hurt(u,b.amount);b.next+=1000;if(--b.ticks<=0)this.burns.delete(u);}
@@ -155,7 +192,7 @@ export class BattleScene extends Phaser.Scene {
       u.lastTarget=target;amount*=1+u.streak*.1;
     }
     if(u.id==='boar'&&'refresh' in target&&!u.charged){u.charged=true;amount*=2;}
-    if('body' in target&&target.id==='bear'&&(u.body.y-target.body.y)*(target.side==='ally'?-1:1)>0)amount*=.7;
+    if('body' in target&&target.id==='bear'&&(u.body.y-target.body.y)*(target.side==='ally'?-1:1)>0){amount*=.7;target.guardUntil=this.elapsed+220;}
     const before=target.hp;
     if('body' in target&&this.elapsed<(target.armorUntil??0))amount*=1.15;
     this.hurt(target,Math.round(amount));
@@ -191,14 +228,18 @@ export class BattleScene extends Phaser.Scene {
   private defenseNext = new Map<Building, number>();
   private buildings: ReturnType<typeof createBattleMap> = [];
   constructor() { super('BattleScene'); }
-  preload():void {if(!this.textures.exists("ally-tower-empty"))this.load.image("ally-tower-empty",archAsset00);if(!this.textures.exists("ally-tower-archer"))this.load.image("ally-tower-archer",archAsset01);if(!this.textures.exists("ally-tower-right-empty"))this.load.image("ally-tower-right-empty",archAsset10);if(!this.textures.exists("ally-tower-right-archer"))this.load.image("ally-tower-right-archer",archAsset11);if(!this.textures.exists("enemy-tower-empty"))this.load.image("enemy-tower-empty",archAsset20);if(!this.textures.exists("enemy-tower-archer"))this.load.image("enemy-tower-archer",archAsset21);if(!this.textures.exists("enemy-tower-right-empty"))this.load.image("enemy-tower-right-empty",archAsset30);if(!this.textures.exists("enemy-tower-right-archer"))this.load.image("enemy-tower-right-archer",archAsset31);if(!this.textures.exists("enemy-tower-right"))this.load.image("enemy-tower-right",enemyTowerRight);if(!this.textures.exists("ally-tower-right"))this.load.image("ally-tower-right",allyTowerRight);if(!this.textures.exists("enemy-palace"))this.load.image("enemy-palace",building0);if(!this.textures.exists("ally-palace"))this.load.image("ally-palace",building1);if(!this.textures.exists("enemy-tower"))this.load.image("enemy-tower",building2);if(!this.textures.exists("ally-tower"))this.load.image("ally-tower",building3);if(!this.textures.exists("palace-field"))this.load.image("palace-field",palaceField);if(!this.textures.exists("bear-portrait"))this.load.image("bear-portrait",bearPortrait);if(!this.textures.exists("bear-walk"))this.load.spritesheet("bear-walk",bearWalk,{frameWidth:256,frameHeight:256});}
+  preload():void {if(!this.textures.exists("deer-walk"))this.load.spritesheet("deer-walk",deerWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("deer-attack"))this.load.spritesheet("deer-attack",deerAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("deer-idle"))this.load.spritesheet("deer-idle",deerIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("deer-hit"))this.load.spritesheet("deer-hit",deerHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("boar-walk"))this.load.spritesheet("boar-walk",boarWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("boar-hit"))this.load.spritesheet("boar-hit",boarHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("boar-attack"))this.load.spritesheet("boar-attack",boarAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("boar-idle"))this.load.spritesheet("boar-idle",boarIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("owl-walk"))this.load.spritesheet("owl-walk",owlWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("owl-attack"))this.load.spritesheet("owl-attack",owlAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("owl-hit"))this.load.spritesheet("owl-hit",owlHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("owl-idle"))this.load.spritesheet("owl-idle",owlIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("cat-walk"))this.load.spritesheet("cat-walk",catWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("cat-attack"))this.load.spritesheet("cat-attack",catAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("cat-hit"))this.load.spritesheet("cat-hit",catHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("cat-idle"))this.load.spritesheet("cat-idle",catIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("rabbit-walk"))this.load.spritesheet("rabbit-walk",rabbitWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("rabbit-attack"))this.load.spritesheet("rabbit-attack",rabbitAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("rabbit-hit"))this.load.spritesheet("rabbit-hit",rabbitHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("rabbit-idle"))this.load.spritesheet("rabbit-idle",rabbitIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("fox-walk"))this.load.spritesheet("fox-walk",foxWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("fox-idle"))this.load.spritesheet("fox-idle",foxIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("fox-attack"))this.load.spritesheet("fox-attack",foxAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("fox-hit"))this.load.spritesheet("fox-hit",foxHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("tiger-walk"))this.load.spritesheet("tiger-walk",tigerWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("tiger-attack"))this.load.spritesheet("tiger-attack",tigerAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("tiger-hit"))this.load.spritesheet("tiger-hit",tigerHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("tiger-idle"))this.load.spritesheet("tiger-idle",tigerIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("bear-idle"))this.load.spritesheet("bear-idle",bearIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("bear-guard"))this.load.spritesheet("bear-guard",bearGuard,{frameWidth:256,frameHeight:256});if(!this.textures.exists("bear-attack"))this.load.spritesheet("bear-attack",bearAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("bear-hit"))this.load.spritesheet("bear-hit",bearHit,{frameWidth:256,frameHeight:256});loadCardPortraits(this);if(!this.textures.exists("ally-tower-empty"))this.load.image("ally-tower-empty",archAsset00);if(!this.textures.exists("ally-tower-archer"))this.load.image("ally-tower-archer",archAsset01);if(!this.textures.exists("ally-tower-right-empty"))this.load.image("ally-tower-right-empty",archAsset10);if(!this.textures.exists("ally-tower-right-archer"))this.load.image("ally-tower-right-archer",archAsset11);if(!this.textures.exists("enemy-tower-empty"))this.load.image("enemy-tower-empty",archAsset20);if(!this.textures.exists("enemy-tower-archer"))this.load.image("enemy-tower-archer",archAsset21);if(!this.textures.exists("enemy-tower-right-empty"))this.load.image("enemy-tower-right-empty",archAsset30);if(!this.textures.exists("enemy-tower-right-archer"))this.load.image("enemy-tower-right-archer",archAsset31);if(!this.textures.exists("enemy-tower-right"))this.load.image("enemy-tower-right",enemyTowerRight);if(!this.textures.exists("ally-tower-right"))this.load.image("ally-tower-right",allyTowerRight);if(!this.textures.exists("enemy-palace"))this.load.image("enemy-palace",building0);if(!this.textures.exists("ally-palace"))this.load.image("ally-palace",building1);if(!this.textures.exists("enemy-tower"))this.load.image("enemy-tower",building2);if(!this.textures.exists("ally-tower"))this.load.image("ally-tower",building3);if(!this.textures.exists("palace-field"))this.load.image("palace-field",palaceField);if(!this.textures.exists("bear-portrait"))this.load.image("bear-portrait",bearPortrait);if(!this.textures.exists("bear-walk"))this.load.spritesheet("bear-walk",bearWalk,{frameWidth:256,frameHeight:256});}
   create(data?: {spells?:Spell[];deck?:number[];level?:number;tutorial?:boolean}): void {
     this.audio=new BattleAudio();this.activeFormations.clear();
     const unlock=()=>this.audio.unlock();this.input.on('pointerdown',unlock);
-    const mute=this.add.text(474,8,'♪',{fontSize:'20px',color:'#ffffff',backgroundColor:'#263b36',padding:{x:5,y:3}}).setOrigin(.5,0).setDepth(19).setInteractive({useHandCursor:true});
-    mute.on('pointerup',()=>{this.audio.unlock();mute.setText(this.audio.toggle()?'×':'♪');});
-    const pause=this.add.text(510,8,'Ⅱ',{fontSize:'20px',color:'#ffffff',backgroundColor:'#263b36',padding:{x:7,y:3}}).setOrigin(.5,0).setDepth(19).setInteractive({useHandCursor:true});
-    pause.on('pointerup',()=>{if(this.ended||this.scene.isActive('PauseScene'))return;this.audio.pauseMusic();this.scene.launch('PauseScene');this.scene.pause();});
+    const hudButton=(x:number,symbol:string,action:()=>void)=>{
+      const bg=this.add.rectangle(x,25,34,34,0x101c2c,.6).setDepth(19).setInteractive({useHandCursor:true});
+      const icon=this.add.text(x,25,symbol,{fontFamily:battleTheme.font,fontSize:'20px',color:'#ffffff'}).setOrigin(.5).setDepth(20);
+      bg.on('pointerup',action);return icon;
+    };
+    const mute=hudButton(426,'♪',()=>{this.audio.unlock();mute.setText(this.audio.toggle()?'×':'♪');});
+    hudButton(466,'Ⅱ',()=>{if(this.ended||this.scene.isActive('PauseScene'))return;this.audio.pauseMusic();this.scene.launch('PauseScene');this.scene.pause();});
+    hudButton(506,'⛶',()=>{if(this.scale.isFullscreen)this.scale.stopFullscreen();else if(this.scale.fullscreen.available)this.scale.startFullscreen();});
     const resumeAudio=()=>this.audio.resumeMusic();this.events.on('resume',resumeAudio);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>{this.input.off('pointerdown',unlock);this.events.off('resume',resumeAudio);this.audio.dispose();});
@@ -220,7 +261,7 @@ export class BattleScene extends Phaser.Scene {
     this.defenseNext.clear();
     this.cameras.main.setBackgroundColor(battleTheme.background);
     this.buildings = createBattleMap(this);
-    const hud = createBattleHud(this);
+    const hud = createBattleHud(this);this.formationHud=hud;
     this.formationLabels={ally:this.add.text(L.width/2,bank+18,'',{fontSize:'15px',color:'#ffe49a',stroke:'#17282d',strokeThickness:3}).setOrigin(.5).setDepth(7).setVisible(false),enemy:this.add.text(L.width/2,L.river.y-18,'',{fontSize:'15px',color:'#ffe49a',stroke:'#17282d',strokeThickness:3}).setOrigin(.5).setDepth(7).setVisible(false)};
     const ghost = this.add.graphics().setDepth(8).setVisible(false);
     let modal:Phaser.GameObjects.Container|undefined;
@@ -229,7 +270,7 @@ export class BattleScene extends Phaser.Scene {
     const openEvolution=(index:number)=>{
       aiming=false;const c=characters[index];if(this.ended||modal||!this.evolutionUnlocked('ally')||coins<3||this.evolutions.ally.has(c.id))return;
       coins-=3;this.evolutionSpent.ally++;sync();tray.setLocked(true);ghost.setVisible(false);
-      modal=this.add.container(L.width/2,L.height/2).setDepth(15);
+      modal=this.add.container(L.width/2,L.height/2).setDepth(30);blurBehindModal(this,()=>modal?[modal]:[],modal);
       modal.add(this.add.rectangle(0,0,L.width,L.height,0x101f25,.62).setInteractive());
       modal.add(this.add.rectangle(0,0,L.width*.6,310,0x263b36).setStrokeStyle(2,0xd7bb72));
       const title=this.add.text(0,-130,`${c.name} ${c.job} 전직`,{fontFamily:battleTheme.font,fontSize:'22px',color:'#ffffff'}).setOrigin(.5);modal.add(title);
@@ -257,8 +298,8 @@ export class BattleScene extends Phaser.Scene {
     this.events.on('update',updateSpell);
     this.reward = (u) => { const cost = u.cost; this.evolutionKills[u.side==='enemy'?'ally':'enemy']++; if(u.side==='enemy') {kills++; coins=Math.min(10,coins+cost*0.2);} else enemyCoins=Math.min(10,enemyCoins+cost*0.2); sync(); };
     const zone = this.add.graphics().setDepth(1).setVisible(false);
-    zone.lineStyle(1, 0x7dbdb4, 0.45).strokeRect(L.field.x+1, bank+1, L.field.width-2, allySpawnEnd-bank-2);
-    const refreshZone = () => {tray.setEvolutionUnlocked(!this.ended&&this.evolutionUnlocked('ally'));zone.setVisible(false);if(!this.ended)characters.forEach((c,i)=>{const e=this.evolutions.ally.get(c.id);if(e)tray.setEvolution(i,e.element,Math.max(0,Math.ceil((e.readyAt-this.elapsed)/1000)));});};
+    zone.fillStyle(0xc92b32,.23).fillRect(L.field.x,L.field.y,L.field.width,bank+radius-L.field.y);
+    const refreshZone = () => {tray.setEvolutionUnlocked(!this.ended&&this.evolutionUnlocked('ally'));zone.setVisible(!this.ended&&!modal&&!!tray.selection&&tray.selectedSpell<0);if(!this.ended)characters.forEach((c,i)=>{const e=this.evolutions.ally.get(c.id);if(e)tray.setEvolution(i,e.element,Math.max(0,Math.ceil((e.readyAt-this.elapsed)/1000)));});};
     this.events.on('update', refreshZone);
     const recharge = this.time.addEvent({ delay: 50, loop: true, callback: () => { if(this.ended)return; enemyCoins = Math.min(10, enemyCoins + 50/1250*(this.elapsed-this.matchStart>=120000?2:1)); if (coins < 10) { coins = Math.min(10, coins + 50/1250*(this.elapsed-this.matchStart>=120000?2:1)); sync(); } } });
     sync();
@@ -304,8 +345,9 @@ export class BattleScene extends Phaser.Scene {
       const missing=evolvedAffordable.filter(c=>!this.units.some(u=>u.side==='enemy'&&u.hp>0&&u.id===c.id&&u.element));
       const choices=level===5&&missing.length?missing:preferred.length?preferred:affordable;
       const c=choices[Math.floor(Math.random()*choices.length)];
-      const p={x,y:L.river.y-65};
-      if(!valid(p,this.buildings,'enemy') || !inSpawnZone(p,'enemy'))return;
+      const candidates=[x,x-34,x+34,x-68,x+68].flatMap(px=>[65,99,133].map(offset=>({x:px,y:L.river.y-offset})));
+      const p=candidates.find(p=>valid(p,this.buildings,'enemy')&&inSpawnZone(p,'enemy')&&this.units.every(u=>u.hp<=0||Math.hypot(u.body.x-p.x,u.body.y-p.y)>=32));
+      if(!p)return;
       if(this.spawn(c,p,'enemy'))enemyCoins-=this.cost(c,'enemy');
     }});
     const dim=this.add.graphics().setDepth(16).setVisible(false);
@@ -351,7 +393,7 @@ export class BattleScene extends Phaser.Scene {
     };
     this.events.on('update',tutorialUpdate);
     let start: Point | undefined;
-    const down = (p: Phaser.Input.Pointer) => { start = !modal && tray.spellHit(p)<0 && p.y >= L.field.y && p.y <= bottom && p.x >= L.field.x && p.x <= L.field.x+L.field.width ? { x:p.x, y:p.y } : undefined; };
+    const down = (p: Phaser.Input.Pointer) => { start = !modal && tray.spellHit(p)<0 && p.y >= Math.max(68,L.field.y) && p.y < L.cards.y-40 && p.y <= bottom && p.x >= L.field.x && p.x <= L.field.x+L.field.width ? { x:p.x, y:p.y } : undefined; };
     const up = (p: Phaser.Input.Pointer) => {
       const origin = start; start = undefined;
       const c = tray.selection;
@@ -364,7 +406,7 @@ export class BattleScene extends Phaser.Scene {
         this.tweens.add({targets:mark,alpha:0,duration:450,onComplete:()=>mark.destroy()});
         return;
       }
-      if(coins<this.cost(c))return;
+      if(coins<this.cost(c)||this.units.some(u=>u.hp>0&&Math.hypot(u.body.x-p.x,u.body.y-p.y)<24))return;
       if(this.spawn(c, {x:p.x,y:p.y})){ coins -= this.cost(c); summons++; tray.rotate(characters.indexOf(c)); sync(); }
     };
     this.finish = (result) => {
@@ -374,7 +416,13 @@ export class BattleScene extends Phaser.Scene {
       this.ended=true; dim.setVisible(false);guide.setVisible(false);exit.setVisible(false); closeModal();tray.setLocked(true); recharge.paused=true; ai.paused=true; tray.clearSelection(); zone.setVisible(false); ghost.setVisible(false);
       this.tweens.killAll();
       this.add.rectangle(L.width/2,L.height/2,L.width,L.height,0x101f25,0.82).setDepth(20).setInteractive();
-      this.add.text(L.width/2,L.height/2-85,tutorial&&result==='승리'?'튜토리얼 완료':result,{fontFamily:battleTheme.font,fontSize:'48px',color:battleTheme.text}).setOrigin(0.5).setDepth(21);
+      blurBehindModal(this,()=>this.children.list.filter(o=>'depth' in o && Number(o.depth)>=20));
+      const win=result==='승리',lose=result==='패배',training=tutorial&&win;
+      const ink=win?0xc79b42:lose?0x8f332e:0x858b91;
+      const splash=this.add.graphics().setDepth(21);splash.fillStyle(ink,.38);splash.fillPoints([{x:86,y:405},{x:448,y:383},{x:424,y:402},{x:458,y:416},{x:100,y:435},{x:118,y:419}].map(p=>new Phaser.Math.Vector2(p.x,p.y)),true);splash.setAlpha(0);
+      const headline=this.add.text(L.width/2,L.height/2-100,training?'튜토리얼 완료':result,{fontFamily:'궁서, Gungsuh, serif',fontStyle:'bold',fontSize:training?'48px':'112px',color:win?'#f6d477':lose?'#e17c69':'#d4d8dc',stroke:win?'#79501e':lose?'#642822':'#555b62',strokeThickness:3,padding:{top:12,bottom:12}}).setOrigin(.5).setDepth(22).setAlpha(0);
+      const fit=Math.min(1,L.width*.70/headline.width);headline.setScale(fit*(win?1.35:lose?1.12:1));this.tweens.add({targets:headline,alpha:1,scaleX:fit,scaleY:fit,duration:win?500:650,ease:win?'Cubic.Out':'Sine.Out'});this.tweens.add({targets:splash,alpha:1,duration:550});
+
       const retry=this.add.rectangle(L.width/2,L.height/2+35,240,64,0xd7bb72).setDepth(21).setInteractive({useHandCursor:true});
       this.add.text(L.width/2,L.height/2+35,'재대전',{fontFamily:battleTheme.font,fontSize:'26px',color:'#192f36'}).setOrigin(0.5).setDepth(22);
       retry.on('pointerup',()=>this.scene.start('StartScene'));
@@ -385,14 +433,14 @@ export class BattleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { recharge.remove(); ai.remove(); this.events.off('update', refreshZone); this.events.off('update',clock); this.events.off('update',updateSpell);this.events.off('update',tutorialUpdate); this.input.off('pointerdown', down); this.input.off('pointerup', up); });
   }
   private spawn(c: typeof characters[number], p: Point, side: Unit['side'] = 'ally') {
-    const bridge = L.river.bridgeXs.reduce((a,b) => Math.abs(a-p.x)<=Math.abs(b-p.x)?a:b);
+    const bridge = this.chooseBridge(p,side);
     const opposite=side==='ally'?'enemy':'ally';
     const lane=L.buildings[opposite].towers[bridge===L.river.bridgeXs[0]?0:1];
     const alive=this.buildings.filter(b=>b.side===opposite&&b.hp>0);
     const target=alive.find(b=>b.x===lane.x&&b.y===lane.y)??alive.sort((a,b)=>Math.abs(a.x-bridge)-Math.abs(b.x-bridge))[0];
     if(!target)return false;
     const direction=side==='ally'?1:-1;
-    const crossingX=bridge+(p.x<bridge?-19:19);
+    const crossingX=bridge;
     const approach=route(p,{x:crossingX,y:side==='ally'?bank+radius:L.river.y-radius},this.buildings,side);
     if(!approach.length && Math.hypot(p.x-crossingX,p.y-(side==='ally'?bank+radius:L.river.y-radius))>0.1)return false;
     const path=[...approach,{x:crossingX,y:side==='ally'?L.river.y-radius:bank+radius},{x:target.x,y:target.y+direction*(target.height/2+radius+8)}];
@@ -404,7 +452,7 @@ export class BattleScene extends Phaser.Scene {
     g.fillStyle(0x203137).fillCircle(-4,-2,1.5).fillCircle(4,-2,1.5);
     body.add(g);
     let [hp,attack,range,interval] = stats[c.id];
-    hp*=1.2; attack*=.8;
+    hp=Math.round(hp*(c.id==='boar'?1:1.2)); attack*=.8;
     const element=this.element(c.id,side);
     if(element){attack*=1.2;hp*=1.2;}
     
@@ -413,9 +461,9 @@ export class BattleScene extends Phaser.Scene {
     
     
     let sprite:Phaser.GameObjects.Image|undefined;
-    if(c.id==='bear'){g.clear().fillStyle(0x17282d,.25).fillEllipse(0,8,30,12);sprite=this.add.image(0,-15,"bear-walk",side==='ally'?6:0).setDisplaySize(57,57);body.add(sprite);}
+    if(c.id==='bear'||c.id==='tiger'||c.id==='fox'||c.id==='rabbit'||c.id==='cat'||c.id==='owl'||c.id==='boar'||c.id==='deer'){g.clear().fillStyle(0x17282d,.25).fillEllipse(0,8,30,12);sprite=this.add.image(0,-15,`${c.id}-walk`,side==='ally'?4:0).setDisplaySize(57,57);body.add(sprite);}
     const bar = this.add.graphics(); body.add(bar);
-    this.units.push({body,art:g,bar,sprite,facing:side==='ally'?6:0,walkPhase:0,path,speed:speeds[c.id]*(c.id==='boar'&&element==='lightning'?1.35:1),shield:c.id==='bear'&&element==='water'?hp*.2:c.id==='boar'&&element==='nature'?hp*.15:0,side,hp,maxHp:hp,attack,range,interval,next:0,id:c.id,element,slowUntil:0,cost:this.cost(c,side)});
+    this.units.push({body,art:g,bar,sprite,facing:side==='ally'?6:0,walkPhase:0,path,bridgeX:bridge,speed:speeds[c.id]*(c.id==='boar'&&element==='lightning'?1.35:1),shield:c.id==='bear'&&element==='water'?hp*.2:c.id==='boar'&&element==='nature'?hp*.15:0,side,hp,maxHp:hp,attack,range,interval,next:0,id:c.id,element,slowUntil:0,cost:this.cost(c,side)});
     this.audio.play('spawn');
     body.setScale(0.2); this.tweens.add({targets:body,scale:1.5,duration:180});
     return true;
@@ -444,12 +492,12 @@ export class BattleScene extends Phaser.Scene {
     this.damageLabels.set(target,{text,amount:total,at:this.elapsed});
     this.tweens.add({targets:text,y:text.y-22,alpha:0,duration:850,onComplete:()=>{if(this.damageLabels.get(target)?.text===text)this.damageLabels.delete(target);text.destroy();}});
   }
-  private hurt(target:Unit|Building, amount:number):void {
+  private hurt(target:Unit|Building, amount:number, hitKind: 'normal'|'spell' = 'normal'):void {
     if(this.practice&&('refresh' in target||target.side==='ally'))return;
     if('body' in target&&target.shield){const absorbed=Math.min(target.shield,amount);target.shield-=absorbed;amount-=absorbed;}
     const actual=Math.min(target.hp,Math.round(amount*('refresh' in target?2:this.protectedBy(target,'wall') ? .7:1)));if(actual<=0)return;
     target.hp-=actual;this.floating(target,-actual);this.audio.play('refresh' in target&&target.hp<=0?'collapse':'hit');
-    if('refresh' in target)target.refresh();else {target.art.setAlpha(.35);this.tweens.add({targets:target.art,alpha:1,duration:150});}
+    if('refresh' in target){target.refresh();if(target.hp>0)target.hitFlash(this.elapsed,hitKind==='spell'?0xff4949:actual>=300?0xffdf45:0xffffff);}else {if(target.sprite)target.hitUntil=this.elapsed+220;target.art.setAlpha(.35);this.tweens.add({targets:target.art,alpha:1,duration:150});}
   }
   private effect(u:Unit,target:Unit|Building):void {
     this.audio.play(u.id);
@@ -459,14 +507,23 @@ export class BattleScene extends Phaser.Scene {
     if(['rabbit','fox','deer'].includes(u.id)){
       g.setPosition(u.body.x,u.body.y).setRotation(angle);
       if(u.id==='rabbit'){g.lineStyle(4,0xc4e8ef).lineBetween(-18,0,8,0);g.fillStyle(0xc4e8ef).fillTriangle(14,0,4,-6,4,6);}
-      else if(u.id==='deer'){g.fillStyle(0x9b83d9,.35).fillCircle(0,0,15);g.lineStyle(3,0xdac9ff).strokeCircle(0,0,9);}
+      else if(u.id==='deer'){g.fillStyle(0x65bd42,.35).fillCircle(0,0,15);g.lineStyle(3,0xbdfb80).strokeCircle(0,0,9);}
       else {g.fillStyle(0xb88bea,.35).fillCircle(0,0,19);g.fillStyle(0xe1c3ff).fillCircle(0,0,10);}
       this.tweens.add({targets:g,x:pos.x,y:pos.y,duration:140,onComplete:()=>{g.destroy();if(this.ended)return;this.strike(u,target,u.attack);if(u.id==='fox'){const ring=this.add.graphics().setDepth(5).setPosition(pos.x,pos.y);ring.lineStyle(3,0xb88bea).strokeCircle(0,0,32);this.tweens.add({targets:ring,alpha:0,scale:1.5,duration:420,onComplete:()=>ring.destroy()});for(const v of this.units)if(v!==target&&v.side!==u.side&&v.hp>0&&Math.hypot(v.body.x-pos.x,v.body.y-pos.y)<=32)this.strike(u,v,u.attack*.5);}}});return;
     }
     g.setPosition(pos.x,pos.y).setRotation(angle);
     if(u.id==='bear'){g.lineStyle(4,0xffe8ac).lineBetween(-20,0,10,0);g.fillStyle(0xffe8ac).fillTriangle(18,0,7,-5,7,5);}
     else if(u.id==='boar'){g.lineStyle(6,0xd9a36a).beginPath().arc(0,0,24,-1.4,1.4).strokePath();g.beginPath().arc(0,0,36,-1.2,1.2).strokePath();}
-    else if(u.id==='cat'){g.lineStyle(6,0xc4ddeb).lineBetween(-24,-24,24,24).lineBetween(-24,24,24,-24);}
+    else if(u.id==='cat'){
+      g.destroy();
+      for(let i=0;i<2;i++){
+        const blade=this.add.graphics().setDepth(5);const offset=(i===0?-5:5);
+        blade.fillStyle(0xc9b0ff,.45).fillTriangle(-19,0,-4,-4,-4,4);blade.fillStyle(0xe9edf5).fillTriangle(10,0,-5,-4,-5,4);blade.lineStyle(3,0x8e7045).lineBetween(-5,0,-10,0);
+        blade.setPosition(u.body.x-Math.sin(angle)*offset,u.body.y+Math.cos(angle)*offset).setRotation(angle);
+        this.tweens.add({targets:blade,x:pos.x-Math.sin(angle)*offset,y:pos.y+Math.cos(angle)*offset,delay:i*65,duration:110,onComplete:()=>blade.destroy()});
+      }
+      this.strike(u,target,u.attack);return;
+    }
     else {g.lineStyle(10,0xffe2a0,.95).beginPath().arc(0,0,30,-1.35,1.35).strokePath();g.lineStyle(3,0xffffff).beginPath().arc(0,0,36,-1.35,1.35).strokePath();}
     this.strike(u,target,u.attack);this.tweens.add({targets:g,alpha:0,scale:1.25,duration:420,onComplete:()=>g.destroy()});
   }
@@ -502,23 +559,117 @@ export class BattleScene extends Phaser.Scene {
       }
     }
   }
+  private bearMotion(u:Unit, moving=false):void {
+    const sprite=u.sprite;if(!sprite)return;
+    const back=(u.facing??0)===6;
+    if(u.id==='tiger'||u.id==='fox'||u.id==='rabbit'||u.id==='cat'||u.id==='owl'||u.id==='boar'||u.id==='deer'){
+      let motion='idle',frame=Math.floor(this.elapsed/350)%4, rear=back;
+      if(this.elapsed<(u.hitUntil??0)) {motion='hit';frame=Math.min(3,Math.floor((220-((u.hitUntil??0)-this.elapsed))/55));}
+      else if(this.elapsed<(u.attackUntil??0)){motion='attack';rear=u.attackFacing===6;frame=Math.min(3,Math.floor((360-((u.attackUntil??0)-this.elapsed))/90));}
+      else if(moving){motion='walk';frame=Math.floor((u.walkPhase??0)/6)%4;}
+      sprite.setTexture(`${u.id}-${motion}`,(rear?4:0)+frame);
+      sprite.setDisplaySize(57,57);sprite.setPosition(0,-15);return;
+    }
+    let size=57, foot=246;
+    if(this.elapsed<(u.attackUntil??0)){
+      const t=360-((u.attackUntil??0)-this.elapsed);
+      const frame=Math.min(5,Math.max(0,Math.floor(t/60)));
+      sprite.setTexture('bear-attack',(u.attackFacing===6?6:0)+frame);
+      size=66;foot=u.attackFacing===6?242:252;
+    }else if(this.elapsed<(u.guardUntil??0)){
+      const t=220-((u.guardUntil??0)-this.elapsed);
+      sprite.setTexture('bear-guard',(back?4:0)+Math.min(3,Math.floor(t/55)));
+      size=59;foot=240;
+    }else if(this.elapsed<(u.hitUntil??0)){
+      const t=220-((u.hitUntil??0)-this.elapsed);
+      sprite.setTexture('bear-hit',(back?4:0)+(t<75?1:t<150?2:3));
+      size=59;foot=240;
+    }else if(moving) sprite.setTexture('bear-walk',(back?4:0)+Math.floor((u.walkPhase??0)/6)%4);
+    else {sprite.setTexture('bear-idle',(back?4:0)+Math.floor(this.elapsed/350)%4);size=60;foot=240;}
+    sprite.setDisplaySize(size,size);
+    // Keep the ground contact aligned with the approved walk frames.
+    sprite.setPosition(0,-15+(246-128)*57/256-(foot-128)*size/256);
+  }
+  private chooseBridge(p:Point,side:Unit['side'],exclude?:Unit):number {
+    const score=(x:number)=>Math.abs(x-p.x)+this.units.filter(v=>v!==exclude&&v.hp>0&&v.side===side&&v.bridgeX===x&&(side==='ally'?v.body.y>L.river.y-radius:v.body.y<bank+radius)).length*95;
+    return L.river.bridgeXs.reduce((a,b)=>score(a)<=score(b)?a:b);
+  }
+  private boarCross(u:Unit):boolean {
+    const dir=u.side==='ally'?-1:1, entry=u.side==='ally'?bank+radius:L.river.y-radius, exit=u.side==='ally'?L.river.y-radius:bank+radius;
+    const here={x:u.body.x,y:u.body.y};
+    if(u.jump){
+      const j=u.jump,t=Math.min(1,(this.elapsed-j.at)/500);
+      u.body.setPosition(j.from.x+(j.to.x-j.from.x)*t,j.from.y+(j.to.y-j.from.y)*t);
+      u.facing=dir<0?6:0;this.bearMotion(u,true);if(u.sprite)u.sprite.y-=Math.sin(t*Math.PI)*30;
+      if(t>=1){u.jump=undefined;u.jumpX=undefined;u.path=[];this.recoverRoute(u);const dust=this.add.graphics().setPosition(u.body.x,u.body.y).setDepth(6);dust.fillStyle(0xdac4a0,.65);for(let i=0;i<6;i++)dust.fillCircle(Math.cos(i*Math.PI/3)*12,Math.sin(i*Math.PI/3)*5,4);this.tweens.add({targets:dust,alpha:0,scale:1.8,duration:300,onComplete:()=>dust.destroy()});}
+      return true;
+    }
+    if((here.y-exit)*dir>=-.05)return false;
+    if(this.elapsed<(u.rootUntil??0))return true;
+    const other=u.side==='ally'?'enemy':'ally';
+    const free=(x:number)=>valid({x,y:entry},this.buildings,u.side)&&valid({x,y:exit},this.buildings,other)&&!this.units.some(v=>v!==u&&v.hp>0&&Math.hypot(v.body.x-x,v.body.y-exit)<29)&&!this.units.some(v=>v!==u&&v.jump&&Math.abs(v.jump.to.x-x)<29&&Math.abs(v.jump.to.y-exit)<29);
+    if(u.jumpX===undefined||!free(u.jumpX)){
+      const xs=Array.from({length:Math.floor((L.field.width-2*radius)/16)+1},(_,i)=>L.field.x+radius+i*16).filter(x=>L.river.bridgeXs.every(b=>Math.abs(x-b)>L.river.bridgeWidth/2+radius)&&free(x)).sort((a,b)=>Math.abs(a-here.x)-Math.abs(b-here.x));
+      u.jumpX=xs.find(x=>Math.hypot(x-here.x,entry-here.y)<2||route(here,{x,y:entry},this.buildings,u.side).length>0);
+    }
+    if(u.jumpX===undefined)return false;
+    const x=u.jumpX,d=Math.hypot(x-here.x,entry-here.y);
+    if(d<2){u.jump={from:here,to:{x,y:exit},at:this.elapsed};u.path=[];u.bridgeX=undefined;return true;}
+    u.path=route(here,{x,y:entry},this.buildings,u.side);u.bridgeX=undefined;
+    return false;
+  }
+  private recoverRoute(u:Unit):void {
+    const here={x:u.body.x,y:u.body.y};
+    const own=u.side==='ally'?bank+radius:L.river.y-radius;
+    const far=u.side==='ally'?L.river.y-radius:bank+radius;
+    const forward=u.side==='ally'?-1:1;
+    const bx=(here.y-own)*forward>0?(u.bridgeX??L.river.bridgeXs.reduce((a,b)=>Math.abs(a-here.x)<=Math.abs(b-here.x)?a:b)):(u.bridgeX??this.chooseBridge(here,u.side,u));
+    u.bridgeX=bx;
+    const targets=this.buildings.filter(b=>b.side!==u.side&&b.hp>0).sort((a,b)=>Math.hypot(a.x-here.x,a.y-here.y)-Math.hypot(b.x-here.x,b.y-here.y));
+    const target=targets[0];if(!target)return;
+    const end={x:target.x,y:target.y-forward*(target.height/2+radius+8)};
+    const path:Point[]=[];
+    if((here.y-far)*forward<0){
+      if((here.y-own)*forward<=0){
+        const approach=route(here,{x:bx,y:own},this.buildings,u.side);
+        if(!approach.length&&Math.hypot(here.x-bx,here.y-own)>.1)return;
+        path.push(...approach);
+      }else path.push({x:bx,y:here.y});
+      path.push({x:bx,y:far});
+    }
+    path.push(end);u.path=path;
+  }
   update(_time: number, delta: number): void {
     if(this.ended)return;
     this.elapsed+=delta;
     _time=this.elapsed;
     this.updateZones();
+    for(const b of this.buildings)b.updateFlash(this.elapsed);
     this.updateFormations();
+    // Evaluate attack eligibility independently of bridge movement, for both teams.
+    const ranged=(u:Unit)=>['rabbit','fox','deer'].includes(u.id);
+    const attackable=(u:Unit)=>this.units.filter(v=>v.side!==u.side&&v.hp>0&&!this.hidden(v)&&(!ranged(u)||!this.protectedBy(v,'fog'))&&Math.hypot(v.body.x-u.body.x,v.body.y-u.body.y)<=u.range+24).sort((a,b)=>Math.hypot(a.body.x-u.body.x,a.body.y-u.body.y)-Math.hypot(b.body.x-u.body.x,b.body.y-u.body.y));
+    const reachableBuilding=(u:Unit)=>this.buildings.find(b=>b.side!==u.side&&b.hp>0&&Math.hypot(Math.max(0,Math.abs(b.x-u.body.x)-b.width/2),Math.max(0,Math.abs(b.y-u.body.y)-b.height/2))<=u.range+radius);
+    for(const u of this.units){
+      u.combatHold=u.hp>0&&(u.id==='owl'?this.units.some(v=>v!==u&&v.side===u.side&&v.hp>0&&v.hp<v.maxHp&&Math.hypot(v.body.x-u.body.x,v.body.y-u.body.y)<=u.range):((u.id!=='boar'&&attackable(u).length>0)||!!reachableBuilding(u)));
+    }
     for (const u of this.units) {
       if(u.hp<=0) continue;
-      if(this.elapsed<(u.stunUntil??0)){u.art.y=0;if(u.sprite)u.sprite.setFrame(u.facing??0).setPosition(0,-15);continue;}
+      u.laneWait=false;u.laneReason="move";
+      if(u.id==='boar'&&u.jump&&this.boarCross(u))continue;
+      if(this.elapsed<(u.stunUntil??0)){u.art.y=0;if(u.sprite)this.bearMotion(u);continue;}
+      if(u.id==='boar'&&this.boarCross(u))continue;
       const distance=(p:Point)=>Math.hypot(p.x-u.body.x,p.y-u.body.y);
       const foes=this.units.filter(v=>v.side!==u.side&&v.hp>0&&!this.hidden(v)).sort((a,b)=>distance(a.body)-distance(b.body));
       if(u.id==='cat'&&u.element==='lightning'&&this.hidden(u)&&this.elapsed>=(u.skillReady??0)){const v=foes.find(v=>distance(v.body)<=90&&((u.body.y< L.river.y-radius&&v.body.y<L.river.y-radius)||(u.body.y>bank+radius&&v.body.y>bank+radius)));if(v){const d=distance(v.body);if(d>35){const p={x:v.body.x+(u.body.x-v.body.x)*30/d,y:v.body.y+(u.body.y-v.body.y)*30/d};if(valid(p,this.buildings)){u.body.setPosition(p.x,p.y);u.skillReady=this.elapsed+4000;}}}}
-      const enemy= u.id==='boar'?undefined:foes.find(v=>distance(v.body)<=u.range+24&&(!['rabbit','fox','deer'].includes(u.id)||!this.protectedBy(v,'fog')));
+      const detectable=foes.filter(v=>distance(v.body)<=Math.max(115,u.range+35)&&(!['rabbit','fox','deer'].includes(u.id)||!this.protectedBy(v,'fog')));
+      const pursuit=u.id==='boar'||u.id==='owl'?undefined:(u.id==='cat'?detectable.find(v=>['rabbit','fox','owl','deer'].includes(v.id))??detectable[0]:detectable[0]);
+      const inReach=u.id==='boar'||u.id==='owl'?[]:attackable(u);
+      const enemy=u.id==='cat'?(inReach.find(v=>['rabbit','fox','owl','deer'].includes(v.id))??inReach[0]):inReach[0];
       const building=this.buildings.filter(b=>b.side!==u.side&&b.hp>0).find(b=>Math.hypot(Math.max(0,Math.abs(b.x-u.body.x)-b.width/2),Math.max(0,Math.abs(b.y-u.body.y)-b.height/2))<=u.range+radius);
       if(u.id==='owl'){
         const friend=this.units.filter(v=>v!==u&&v.side===u.side&&v.hp>0&&v.hp<v.maxHp&&distance(v.body)<=u.range).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
-        if(friend){u.idleAnchor=undefined;u.art.y=0;if(_time>=u.next){u.next=_time+this.boostedInterval(u);const amount=Math.min(Math.round(80*(u.element?1.2:1)*(u.element==='fire'?1.15:1)*(friend.hp/friend.maxHp<=.3?1.5:1)),friend.maxHp-friend.hp);this.healUnit(friend,amount);if(u.element==='fire')friend.buffUntil=this.elapsed+3000;if(u.element==='water'){friend.slowUntil=0;friend.deepSlowUntil=0;friend.curseUntil=0;friend.stunUntil=0;friend.rootUntil=0;friend.healBlockUntil=0;friend.weakenUntil=0;friend.armorUntil=0;this.burns.delete(friend);}if(u.element==='nature')for(const v of this.nearby(friend,friend.side,55))this.healUnit(v,amount*.5);this.audio.play('owl');const ring=this.add.graphics().setDepth(5).setPosition(friend.body.x,friend.body.y);ring.lineStyle(4,0xffdf45).strokeCircle(0,0,22).lineBetween(-8,0,8,0).lineBetween(0,-8,0,8);this.tweens.add({targets:ring,scale:2,alpha:0,duration:500,onComplete:()=>ring.destroy()});}continue;}
+        if(friend){u.combatHold=true;u.laneReason="heal";u.idleAnchor=undefined;u.art.y=0;if(_time>=u.next){u.next=_time+this.boostedInterval(u);u.attackUntil=this.elapsed+360;u.facing=friend.body.y<u.body.y?6:0;u.attackFacing=u.facing;const amount=Math.min(Math.round(80*(u.element?1.2:1)*(u.element==='fire'?1.15:1)*(friend.hp/friend.maxHp<=.3?1.5:1)),friend.maxHp-friend.hp);this.healUnit(friend,amount);if(u.element==='fire')friend.buffUntil=this.elapsed+3000;if(u.element==='water'){friend.slowUntil=0;friend.deepSlowUntil=0;friend.curseUntil=0;friend.stunUntil=0;friend.rootUntil=0;friend.healBlockUntil=0;friend.weakenUntil=0;friend.armorUntil=0;this.burns.delete(friend);}if(u.element==='nature')for(const v of this.nearby(friend,friend.side,55))this.healUnit(v,amount*.5);this.audio.play('owl');const ring=this.add.graphics().setDepth(5).setPosition(friend.body.x,friend.body.y);ring.lineStyle(4,0x85e85a).strokeCircle(0,0,22).lineBetween(-8,0,8,0).lineBetween(0,-8,0,8);this.tweens.add({targets:ring,scale:2,alpha:0,duration:500,onComplete:()=>ring.destroy()});}this.bearMotion(u);continue;}
         const allies=this.units.filter(v=>v!==u&&v.side===u.side&&v.hp>0&&v.id!=='owl').sort((a,b)=>distance(a.body)-distance(b.body));
         const support=allies.find(v=>v.hp<v.maxHp)??allies[0];
         const here={x:u.body.x,y:u.body.y};
@@ -529,16 +680,30 @@ export class BattleScene extends Phaser.Scene {
         else{u.idleAnchor??=here;const phase=this.elapsed/1800;goal={x:u.idleAnchor.x+Math.cos(phase)*24,y:u.idleAnchor.y+Math.sin(phase)*18};pace=.4;}
         const land=(p:Point)=>p.y>=bank+radius?'ally':p.y<=L.river.y-radius?'enemy':undefined;
         const from=land(here),to=land(goal);
-        if(!support&&!threat&&from!==to)goal={x:goal.x,y:from==='ally'?Math.max(goal.y,bank+radius):from==='enemy'?Math.min(goal.y,L.river.y-radius):here.y};
+        if(!support&&!threat&&!from){const bx=L.river.bridgeXs.reduce((a,b)=>Math.abs(a-here.x)<=Math.abs(b-here.x)?a:b);goal={x:bx,y:u.side==='ally'?bank+radius:L.river.y-radius};u.idleAnchor=undefined;pace=1;}
+        else if(!support&&!threat&&from!==to)goal={x:goal.x,y:from==='ally'?Math.max(goal.y,bank+radius):from==='enemy'?Math.min(goal.y,L.river.y-radius):here.y};
         else if(from!==to){const bx=L.river.bridgeXs.reduce((a,b)=>Math.abs(a-here.x)<Math.abs(b-here.x)?a:b);goal={x:bx,y:from?(from==='ally'?bank+radius:L.river.y-radius):(to==='ally'?bank+radius:L.river.y-radius)};if(from&&distance(goal)<3)goal.y=from==='ally'?L.river.y-radius:bank+radius;}
         const d=distance(goal),step=Math.min(d,u.speed*pace*(this.elapsed<(u.rootUntil??0)?0:1)*(this.protectedBy(u,'march')?1.3:1)*(this.elapsed<(u.deepSlowUntil??0)?.65:this.elapsed<u.slowUntil?.8:1)*Math.min(delta,100)/1000);
         const next=d>0?{x:here.x+(goal.x-here.x)*step/d,y:here.y+(goal.y-here.y)*step/d}:here;
-        const safe=(p:Point)=>p.x>=L.field.x+radius&&p.x<=L.field.x+L.field.width-radius&&p.y>=L.field.y+radius&&p.y<=bottom-radius&&(land(p)!==undefined||L.river.bridgeXs.some(x=>Math.abs(p.x-x)<=L.river.bridgeWidth/2-18))&&!this.buildings.some(b=>b.hp>0&&Math.abs(p.x-b.x)<b.width/2+radius&&Math.abs(p.y-b.y)<b.height/2+radius);
-        if(step>0&&safe(next))u.body.setPosition(next.x,next.y);
+        const safe=(p:Point)=>p.x>=L.field.x+radius&&p.x<=L.field.x+L.field.width-radius&&p.y>=L.field.y+radius&&p.y<=bottom-radius&&(land(p)!==undefined||L.river.bridgeXs.some(x=>Math.abs(p.x-x)<=12))&&!this.buildings.some(b=>b.hp>0&&Math.abs(p.x-b.x)<b.width/2+radius&&Math.abs(p.y-b.y)<b.height/2+radius);
+        if(!from&&step>0){const bx=L.river.bridgeXs.reduce((a,b)=>Math.abs(a-here.x)<=Math.abs(b-here.x)?a:b);if(Math.abs(here.x-bx)>.1)u.body.x+=Math.sign(bx-here.x)*Math.min(step,Math.abs(here.x-bx));else if(safe(next))u.body.setPosition(next.x,next.y);}
+        else if(step>0&&safe(next))u.body.setPosition(next.x,next.y);
         else if(step>0&&from&&to===from){const path=route(here,goal,this.buildings,from);const p=path[0];if(p){const len=distance(p);if(len>0){const n={x:here.x+(p.x-here.x)*Math.min(step,len)/len,y:here.y+(p.y-here.y)*Math.min(step,len)/len};if(safe(n))u.body.setPosition(n.x,n.y);}}}
-        u.art.y=step>0?Math.sin(_time/130):0;continue;
+        u.art.y=0;const dx=u.body.x-here.x,dy=u.body.y-here.y,moved=Math.hypot(dx,dy);if(Math.abs(dy)>.01)u.facing=dy<0?6:0;u.walkPhase=(u.walkPhase??0)+moved;this.bearMotion(u,moved>.01);continue;
       }
-      const target=enemy??building;
+      const target=enemy??(pursuit?undefined:building);
+      if(pursuit&&!enemy){
+        const here={x:u.body.x,y:u.body.y}, dest={x:pursuit.body.x,y:pursuit.body.y};
+        const land=(p:Point)=>p.y<=L.river.y-radius?'enemy':p.y>=bank+radius?'ally':undefined;
+        const from=land(here),to=land(dest);
+        if(from&&from===to){const path=route(here,dest,this.buildings,from);u.path=path.length?path:[dest];}
+        else {const bx=u.bridgeX??this.chooseBridge(here,u.side,u);u.bridgeX=bx;
+          const entry=from==='ally'?bank+radius:L.river.y-radius;
+          const exit=to==='ally'?bank+radius:to==='enemy'?L.river.y-radius:dest.y;
+          u.path=from?[...route(here,{x:bx,y:entry},this.buildings,from),{x:bx,y:exit}]:[{x:bx,y:exit}];}
+        u.chase=pursuit;
+      }else if(!pursuit&&u.chase){u.chase=undefined;this.recoverRoute(u);}
+
       if(!target && !u.path.length){
         const next=this.buildings.filter(b=>b.side!==u.side&&b.hp>0).sort((a,b)=>distance(a)-distance(b))[0];
         if(next){
@@ -547,7 +712,7 @@ export class BattleScene extends Phaser.Scene {
           const farBank=u.side==='ally'?L.river.y-radius:bank+radius;
           const beforeCrossing=u.side==='ally'?u.body.y>farBank:u.body.y<farBank;
           if(beforeCrossing){
-            const bx=L.river.bridgeXs.reduce((a,b)=>Math.abs(a-u.body.x)<=Math.abs(b-u.body.x)?a:b);
+            const bx=u.bridgeX??this.chooseBridge(u.body,u.side,u);u.bridgeX=bx;
             const onOwnLand=u.side==='ally'?u.body.y>=ownBank:u.body.y<=ownBank;
             if(onOwnLand)u.path.push({x:bx,y:ownBank});
             u.path.push({x:bx,y:farBank});
@@ -556,45 +721,122 @@ export class BattleScene extends Phaser.Scene {
         }
       }
       if(target){
+        u.combatHold=true;u.laneReason="combat";
+        u.stalledMs=0;
         u.art.y=0;
-        if(u.sprite){const pos='body' in target?target.body:target;u.facing=pos.y<u.body.y?6:0;u.sprite.setFrame(u.facing);const d=Math.max(1,distance(pos)),l=Math.max(0,(u.attackUntil??0)-this.elapsed)/180*5;u.sprite.setPosition((pos.x-u.body.x)/d*l,-15+(pos.y-u.body.y)/d*l);}
-        if(_time>=u.next){u.next=_time+this.boostedInterval(u);if(u.id==='cat'){u.ambush=this.hidden(u);u.revealUntil=this.elapsed+(u.element==='water'?1500:3000);}if(u.sprite)u.attackUntil=this.elapsed+180;this.effect(u,target);}
+        if(u.sprite){const pos='body' in target?target.body:target;u.facing=pos.y<u.body.y?6:0;}
+        if(_time>=u.next){u.next=_time+this.boostedInterval(u);if(u.id==='cat'){u.ambush=this.hidden(u);u.revealUntil=this.elapsed+(u.element==='water'?1500:3000);}if(u.sprite){u.attackUntil=this.elapsed+360;u.attackFacing=u.facing;}this.effect(u,target);}
+        // A firing ranged unit on the bank yields the entrance sideways, never into the river.
+        if(ranged(u)&&this.elapsed>=(u.rootUntil??0)){
+          const entry=u.side==='ally'?bank+radius:L.river.y-radius;
+          const dir=u.side==='ally'?-1:1;
+          const bx=L.river.bridgeXs.reduce((a,b)=>Math.abs(a-u.body.x)<=Math.abs(b-u.body.x)?a:b);
+          if((u.body.y-entry)*dir<=0&&Math.abs(u.body.y-entry)<45&&Math.abs(u.body.x-bx)<32&&this.units.some(v=>v!==u&&v.hp>0&&v.side===u.side&&!ranged(v)&&v.id!=='owl'&&v.bridgeX===bx&&(v.body.y-u.body.y)*dir<0&&Math.hypot(v.body.x-u.body.x,v.body.y-u.body.y)<100)){
+            const step=Math.min(delta,100)*u.speed/1000;
+            const offsets=u.body.x>=bx?[1,-1]:[-1,1];
+            for(const sign of offsets){
+              const x=u.body.x+sign*step,y=u.body.y;
+              if(Math.abs(x-bx)<=Math.abs(u.body.x-bx)&&Math.abs(u.body.x-bx)>1)continue;
+              if(x<L.field.x+radius||x>L.field.x+L.field.width-radius)continue;
+              const reach=Math.hypot(x-target.body.x,y-target.body.y)<=u.range+24;
+              if(!reach||this.buildings.some(b=>b.hp>0&&Math.abs(x-b.x)<b.width/2+radius&&Math.abs(y-b.y)<b.height/2+radius)||this.units.some(v=>v!==u&&v.hp>0&&Math.hypot(x-v.body.x,y-v.body.y)<29&&Math.hypot(x-v.body.x,y-v.body.y)<distance(v.body)))continue;
+              u.body.x=x;u.laneReason="combat-yield";break;
+            }
+          }
+        }
+        if(u.sprite)this.bearMotion(u);
 
         continue;
       }
+      u.combatHold=false;
       u.art.y=u.sprite?0:u.path.length?Math.sin(_time/85)*2:0;
       const oldX=u.body.x,oldY=u.body.y;
       let remaining = (this.elapsed<(u.rootUntil??0)?0:u.speed)*(this.protectedBy(u,'march')?1.3:1)*(this.elapsed < (u.deepSlowUntil??0) ? .65 : this.elapsed < u.slowUntil ? .8 : 1)*Math.min(delta,100)/1000;
-      while (remaining>0 && u.path.length) {
-        const p=u.path[0], dx=p.x-u.body.x, dy=p.y-u.body.y, d=Math.hypot(dx,dy);
-        if (d<=remaining) { u.body.setPosition(p.x,p.y); u.path.shift(); remaining-=d; }
-        else { u.body.setPosition(u.body.x+dx/d*remaining,u.body.y+dy/d*remaining); remaining=0; }
+      // Stable approach queue: only the nearest waiting unit may enter a lane.
+      const dir=u.side==='ally'?-1:1;
+      const entry=u.side==='ally'?bank+radius:L.river.y-radius;
+      const exit=u.side==='ally'?L.river.y-radius:bank+radius;
+      const bx=u.bridgeX;
+      const approaching=bx!==undefined&&(u.body.y-entry)*dir<=.05&&Math.hypot(u.body.x-bx,u.body.y-entry)<110&&u.path.some(p=>Math.abs(p.x-bx)<.1&&Math.abs(p.y-exit)<.1);
+      if(approaching&&bx!==undefined){
+        const rank=(v:Unit)=>Math.hypot(v.body.x-bx,v.body.y-entry);
+        const queue=this.units.filter(v=>v.hp>0&&!v.combatHold&&v.id!=='owl'&&this.elapsed>=(v.stunUntil??0)&&this.elapsed>=(v.rootUntil??0)&&v.side===u.side&&v.bridgeX===bx&&(v.body.y-entry)*dir<=.05&&rank(v)<110&&v.path.some(p=>Math.abs(p.x-bx)<.1&&Math.abs(p.y-exit)<.1)).sort((a,b)=>rank(a)-rank(b)||this.units.indexOf(a)-this.units.indexOf(b));
+        const leader=queue[0]===u;
+        if(!leader){u.laneWait=true;u.laneReason="queue";}
+        else u.laneReason="entry";
       }
-      if(u.sprite){const dx=u.body.x-oldX,dy=u.body.y-oldY,d=Math.hypot(dx,dy);if(Math.abs(dy)>.01)u.facing=dy<0?6:0;u.walkPhase=(u.walkPhase??0)+d;u.sprite.setPosition(0,-15).setFrame((u.facing??0)+(d>.01?Math.floor(u.walkPhase/4)%6:0));}
+      // Follow the lane without pushing through a stationary front line.
+      while (remaining>0 && u.path.length) {
+        const inLane=u.body.y>L.river.y-radius+.05&&u.body.y<bank+radius-.05;
+        if(inLane){const bx=u.bridgeX??L.river.bridgeXs.reduce((a,b)=>Math.abs(a-u.body.x)<=Math.abs(b-u.body.x)?a:b);u.bridgeX=bx;
+          if(Math.abs(u.body.x-bx)>.1){const shift=Math.min(remaining,Math.abs(u.body.x-bx));u.body.x+=Math.sign(bx-u.body.x)*shift;remaining-=shift;break;}}
+        const p=u.path[0], dx=p.x-u.body.x, dy=p.y-u.body.y, d=Math.hypot(dx,dy);
+        if(d<.01){u.path.shift();continue;}
+        const step=Math.min(d,remaining);
+        const x=u.body.x+dx/d*step,y=u.body.y+dy/d*step;
+        const corridor=y>L.river.y-radius+.05&&y<bank+radius-.05;
+        if(u.laneWait&&corridor)break;
+        if(corridor&&!L.river.bridgeXs.some(bx=>Math.abs(x-bx)<=12)){
+          // A displaced unit must be able to move back toward the lane centre.
+          const bx=L.river.bridgeXs.reduce((a,b)=>Math.abs(a-u.body.x)<=Math.abs(b-u.body.x)?a:b);
+          if(Math.abs(x-bx)>=Math.abs(u.body.x-bx)-.001)break;
+        }
+        const blocked=this.units.some(v=>v!==u&&v.hp>0&&!(approaching&&!u.laneWait&&v.side===u.side&&v.bridgeX===bx&&(v.body.y-entry)*dir<=.05&&Math.hypot(v.body.x-bx!,v.body.y-entry)>=Math.hypot(u.body.x-bx!,u.body.y-entry))&&!(corridor&&v.side===u.side&&(v.body.y-u.body.y)*(u.side==='ally'?-1:1)<=0&&(y-u.body.y)*(u.side==='ally'?-1:1)>0)&&Math.hypot(x-v.body.x,y-v.body.y)<(v.side===u.side?29:25)&&Math.hypot(x-v.body.x,y-v.body.y)<Math.hypot(u.body.x-v.body.x,u.body.y-v.body.y)-.001);
+        if(blocked){
+          u.laneReason="collision";
+          // On land, approach the lane from an open angle rather than freezing behind a sideways queue.
+          if(!corridor&&Math.abs(u.body.y-(u.side==='ally'?bank+radius:L.river.y-radius))>.05){
+            const clear=(nx:number,ny:number)=>nx>=L.field.x+radius&&nx<=L.field.x+L.field.width-radius&&ny>=L.field.y+radius&&ny<=bottom-radius&&(ny<=L.river.y-radius+.05||ny>=bank+radius-.05)&&!this.buildings.some(b=>b.hp>0&&Math.abs(nx-b.x)<b.width/2+radius&&Math.abs(ny-b.y)<b.height/2+radius)&&!this.units.some(v=>v!==u&&v.hp>0&&Math.hypot(nx-v.body.x,ny-v.body.y)<(v.side===u.side?29:25)&&Math.hypot(nx-v.body.x,ny-v.body.y)<Math.hypot(u.body.x-v.body.x,u.body.y-v.body.y)-.001);
+            for(const angle of [Math.PI/3,-Math.PI/3,Math.PI/2,-Math.PI/2]){
+              const nx=u.body.x+(dx/d*Math.cos(angle)-dy/d*Math.sin(angle))*step;
+              const ny=u.body.y+(dx/d*Math.sin(angle)+dy/d*Math.cos(angle))*step;
+              if(clear(nx,ny)){u.body.setPosition(nx,ny);break;}
+            }
+          }
+          break;
+        }
+        u.body.setPosition(x,y);remaining-=step;
+        if(step>=d-.001)u.path.shift();else break;
+      }
+      const moved=Math.hypot(u.body.x-oldX,u.body.y-oldY);
+      if(u.laneWait||this.elapsed<(u.rootUntil??0)||moved>.05)u.stalledMs=0;
+      else if(u.path.length){u.stalledMs=(u.stalledMs??0)+delta;if(u.stalledMs>=1000){this.recoverRoute(u);u.stalledMs=0;}}
+      if(u.sprite){const dx=u.body.x-oldX,dy=u.body.y-oldY,d=Math.hypot(dx,dy);if(Math.abs(dy)>.01)u.facing=dy<0?6:0;u.walkPhase=(u.walkPhase??0)+d;this.bearMotion(u,d>.01);}
     }
     // Soft separation on land and within bridge edges.
     const canShift=(x:number,y:number)=>{
       if(x<L.field.x+radius||x>L.field.x+L.field.width-radius||y<L.field.y+radius||y>bottom-radius)return false;
-      if(y>L.river.y-radius&&y<bank+radius&&!L.river.bridgeXs.some(bx=>Math.abs(x-bx)<=L.river.bridgeWidth/2-18))return false;
+      if(y>L.river.y-radius+.05&&y<bank+radius-.05&&!L.river.bridgeXs.some(bx=>Math.abs(x-bx)<=12))return false;
       return !this.buildings.some(b=>b.hp>0&&Math.abs(x-b.x)<b.width/2+radius&&Math.abs(y-b.y)<b.height/2+radius);
     };
-    for(let i=0;i<this.units.length;i++)for(let j=i+1;j<this.units.length;j++){
-      const a=this.units[i],b=this.units[j];if(a.hp<=0||b.hp<=0||a.side!==b.side)continue;
-      let dx=b.body.x-a.body.x,dy=b.body.y-a.body.y;const d=Math.hypot(dx,dy);if(d>=32)continue;
-      if(d<.01){dx=1;dy=0;}else{dx/=d;dy/=d;}
-      // At bridge entrances, longitudinal separation can cancel a slow unit's
-      // forward movement every frame. Separate sideways only in this corridor.
-      const nearBridge=(u:Unit)=>u.body.y>=L.river.y-radius-32&&u.body.y<=bank+radius+32;
-      if(nearBridge(a)||nearBridge(b)){
-        if(Math.abs(dx)<.01)dx=1;
-        dx=Math.sign(dx);dy=0;
+    // Separate both teams; keep enemy melee units within their attack reach.
+    for(let pass=0;pass<2;pass++)for(let i=0;i<this.units.length;i++)for(let j=i+1;j<this.units.length;j++){
+      const a=this.units[i],b=this.units[j];if(a.hp<=0||b.hp<=0||a.jump||b.jump)continue;
+      const same=a.side===b.side;
+      const min=same?29:25;
+      let dx=b.body.x-a.body.x,dy=b.body.y-a.body.y;const d=Math.hypot(dx,dy);if(d>=min)continue;
+      const onLane=(u:Unit)=>u.body.y>L.river.y-radius-.1&&u.body.y<bank+radius+.1;
+      if(same&&(a.laneWait||b.laneWait)&&a.bridgeX===b.bridgeX&&onLane(a)&&onLane(b))continue;
+      if(same&&onLane(a)&&onLane(b)&&Math.abs(a.body.x-b.body.x)<25){dx=0;dy=Math.abs(dy)>.01?Math.sign(dy):(a.side==='ally'?-1:1);}
+      else if(d<.01){dx=0;dy=a.side==='ally'?-1:1;}else{dx/=d;dy/=d;}
+      const push=Math.min((min-d)/2,Math.min(delta,50)*.07);
+      if(!same&&d<=Math.min(a.range,b.range)+24&&d>=24)continue;
+      for(const [u,sign] of [[a,-1],[b,1]] as const){
+        if(this.elapsed<(u.stunUntil??0)||this.elapsed<(u.rootUntil??0))continue;
+        const x=u.body.x+dx*push*sign,y=u.body.y+dy*push*sign;
+        if(canShift(x,y))u.body.setPosition(x,y);
+        else if(canShift(u.body.x,y))u.body.setPosition(u.body.x,y);
+        else if(canShift(x,u.body.y))u.body.setPosition(x,u.body.y);
       }
-      const push=Math.min((32-d)/2,Math.min(delta,50)*.045);
-      for(const [u,sign] of [[a,-1],[b,1]] as const){const x=u.body.x+dx*push*sign,y=u.body.y+dy*push*sign;if(this.elapsed>=(u.stunUntil??0)&&canShift(x,y))u.body.setPosition(x,y);}
+    }
+    if(new URLSearchParams(location.search).has('debugLanes')&&this.elapsed-this.laneDebugAt>=1000){
+      this.laneDebugAt=this.elapsed;
+      console.table(this.units.filter(u=>u.hp>0).map(u=>({id:u.id,side:u.side,x:Math.round(u.body.x),y:Math.round(u.body.y),lane:u.bridgeX,state:u.laneReason,nextX:u.path[0]?.x,nextY:u.path[0]?.y,stalled:u.stalledMs,target:u.chase?.id})));
     }
     this.defend(_time);
     for(const u of this.units){if(u.hp<=0){this.reward(u);this.deathGhost(u.body.x,u.body.y);u.body.destroy();continue;}u.body.setDepth(worldDepth(u.body.y+12));u.body.setAlpha(this.hidden(u)?(u.side==='ally'?.35:0):1);u.bar.clear();if(u.element&&this.formation(u.side,u.element))u.bar.lineStyle(2,elementInfo[u.element].color,.85).strokeEllipse(0,8,34,15);const barY=u.sprite?-47:-23;u.bar.fillStyle(0x17282d).fillRoundedRect(-14,barY,28,5,2);u.bar.fillStyle(u.side==='ally'?0x3475b5:0xb63c39).fillRoundedRect(-13,barY+1,26*Math.max(0,u.hp/u.maxHp),3,Math.min(1.5,13*Math.max(0,u.hp/u.maxHp)));if(u.element)this.drawElementMark(u.bar,u.element,-20,barY+2);}
     this.units=this.units.filter(u=>u.hp>0);
+    this.formationHud.setFormations(elements.map(e=>new Set(this.units.filter(u=>u.side==='ally'&&u.element===e).map(u=>u.id)).size));
     if(this.practice)return;
     const dead=(side:Unit['side'],kind:Building['kind'])=>this.buildings.filter(b=>b.side===side&&b.kind===kind&&b.hp<=0).length;
     const a=dead('ally','palace'), e=dead('enemy','palace');
