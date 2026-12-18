@@ -3,7 +3,7 @@ type Voice = [number, number, number, OscillatorType, number];
 const sounds: Record<string, Voice[]> = {
  bear:[[140,55,.14,'triangle',.8]], tiger:[[950,180,.12,'sawtooth',.35]], rabbit:[[1600,480,.09,'triangle',.6]], fox:[[440,880,.22,'sine',.8]], cat:[[1300,350,.08,'sawtooth',.3]], owl:[[520,780,.23,'sine',.7]], boar:[[95,38,.23,'triangle',1]], deer:[[330,660,.25,'sine',.7]],
  fire:[[130,65,.35,'sawtooth',.3]], arrows:[[1900,400,.25,'triangle',.6]], lightning:[[850,55,.32,'sawtooth',.4]], rocks:[[110,35,.4,'triangle',1]], fog:[[300,160,.35,'sine',.7]], march:[[220,440,.25,'triangle',.7]], wall:[[180,90,.3,'triangle',.8]], heal:[[440,880,.35,'sine',.8]],
- spawn:[[250,420,.12,'sine',.6]], hit:[[100,65,.055,'triangle',.45]], tower:[[1200,350,.09,'triangle',.5]], collapse:[[85,28,.65,'triangle',1]], evolution:[[330,990,.45,'sine',.8]], formation:[[392,784,.5,'triangle',.7]], win:[[392,784,.65,'sine',.9]], lose:[[440,110,.65,'triangle',.7]], draw:[[330,330,.35,'sine',.6]]
+ countdown:[[95,42,.35,'triangle',.8]], spawn:[[250,420,.12,'sine',.6]], hit:[[100,65,.055,'triangle',.45]], tower:[[1200,350,.09,'triangle',.5]], collapse:[[85,28,.65,'triangle',1]], evolution:[[330,990,.45,'sine',.8]], formation:[[392,784,.5,'triangle',.7]], win:[[392,784,.65,'sine',.9]], lose:[[440,110,.65,'triangle',.7]], draw:[[330,330,.35,'sine',.6]]
 };
 export class BattleAudio {
  private musicPaused=false; private musicTimer?: ReturnType<typeof setInterval>; private musicGain?:GainNode; private musicNext=0; private musicBeat=0;

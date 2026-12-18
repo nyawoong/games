@@ -20,51 +20,43 @@ export function createStartScreen(scene: Phaser.Scene, onStart: () => void): voi
   const fontFamily = '"Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
   const art = scene.add.image(MAIN_HERO_ART.x, MAIN_HERO_ART.y, 'main-heroes');
   art.setScale(MAIN_HERO_ART.width / art.width);
+  // Original title stays fixed; animate only flame pixels sampled from its artwork.
   const title = scene.add.image(MAIN_TITLE.x, MAIN_TITLE.y, 'title-final');
   title.setScale(MAIN_TITLE.width / title.width);
-  // Animate only the existing flame edges; keep all lettering fixed.
-  const fire = scene.add.graphics();
-  const left = title.x - title.displayWidth / 2;
-  const top = title.y - title.displayHeight / 2;
-  const w = title.displayWidth, h = title.displayHeight;
-  const anchors = [[.18,.69],[.26,.61],[.34,.54],[.64,.23],[.73,.19],[.82,.13],[.91,.09],[.92,.44]];
-  const sparks = Array.from({length: 22}, (_, i) => ({
-    anchor: anchors[i % anchors.length], phase: Math.random(),
-    speed: .35 + Math.random() * .55, drift: (Math.random()-.5)*22,
-    size: .7 + Math.random()*1.5
-  }));
-  const drawFire = (time: number) => {
-    fire.clear();
-    // Menus are opaque overlays; avoid drawing effects while they are open.
-    if (scene.children.list.some(o => o.active && (o as Phaser.GameObjects.Container).visible && (o as Phaser.GameObjects.Container).depth >= 49)) return;
-    const t = time / 1000;
-    const surge = .65 + .35 * Math.sin(t*1.4 + Math.sin(t*.7));
-    anchors.forEach(([ax,ay],i) => {
-      const x=left+ax*w, y=top+ay*h;
-      const wave=Math.sin(t*5+i*2.1), rise=5+surge*8+wave*3;
-      fire.fillStyle(0xff5915,.08+surge*.07).fillCircle(x,y,7+surge*4);
-      fire.fillStyle(0xff791c,.24+surge*.14);
-      fire.fillPoints([new Phaser.Math.Vector2(x-3,y+2),new Phaser.Math.Vector2(x-4+wave*2,y-rise*.45),new Phaser.Math.Vector2(x+wave*5,y-rise),new Phaser.Math.Vector2(x+4,y-rise*.35),new Phaser.Math.Vector2(x+3,y+2)],true);
-      fire.fillStyle(0xffd36a,.35+surge*.18).fillEllipse(x,y-2,3,7+wave*2);
-    });
-    sparks.forEach(p => {
-      const age=(t*p.speed+p.phase)%1;
-      const x=left+p.anchor[0]*w+p.drift*age+Math.sin(t*3+p.phase*20)*3;
-      const y=top+p.anchor[1]*h-age*35;
-      const alpha=Math.sin(age*Math.PI)*.75;
-      fire.fillStyle(0xff6819,alpha*.22).fillCircle(x,y,p.size*2.5);
-      fire.fillStyle(0xffc45b,alpha).fillCircle(x,y,p.size);
+  const fire = scene.add.sprite(MAIN_TITLE.x, MAIN_TITLE.y, 'title-flames', 0)
+    .setDisplaySize(MAIN_TITLE.width, MAIN_TITLE.width * title.height / title.width);
+  // Independent flame tongues, constrained to the existing title's flame regions.
+  const anchors = [{x:135,y:424},{x:168,y:405},{x:335,y:332},{x:382,y:316},{x:452,y:375}];
+  const tongues = anchors.map((anchor,i)=>({anchor, image:scene.add.image(anchor.x,anchor.y,'title-flame-tip').setOrigin(.5,1).setAlpha(0), start:-1, duration:900, delay: i*190, size:.2, drift:0}));
+  let lastTime = 0;
+  const animateFire = (time: number) => {
+    const covered = scene.children.list.some(o => o.active && (o as Phaser.GameObjects.Container).visible && (o as Phaser.GameObjects.Container).depth >= 49);
+    fire.setVisible(!covered);
+    if (!covered) fire.setFrame(Math.floor(time / 65) % 32);
+    if (covered) { tongues.forEach(t=>{t.image.setVisible(false);t.start=-1;t.delay=time+Phaser.Math.Between(100,700);}); return; }
+    if (!lastTime) tongues.forEach(t=>t.delay+=time);
+    lastTime=time;
+    tongues.forEach(t=>{
+      t.image.setVisible(true);
+      if(t.start<0 && time>=t.delay){t.start=time;t.duration=Phaser.Math.Between(550,1150);t.size=Phaser.Math.FloatBetween(.13,.24);t.drift=Phaser.Math.FloatBetween(-5,5);}
+      if(t.start<0){t.image.setAlpha(0);return;}
+      const p=(time-t.start)/t.duration;
+      if(p>=1){t.image.setAlpha(0);t.start=-1;t.delay=time+Phaser.Math.Between(100,650);return;}
+      const envelope=Math.min(1,p*5)*Math.pow(1-p,.8);
+      t.image.setPosition(t.anchor.x+t.drift*p+2*Math.sin(p*7),t.anchor.y-12*p)
+        .setScale(t.size*(.7+.3*Math.sin(Math.PI*p)),t.size*(.65+.65*Math.sin(Math.PI*p)))
+        .setRotation(.12*Math.sin(p*8)).setAlpha(.85*envelope);
     });
   };
-  scene.events.on(Phaser.Scenes.Events.UPDATE, drawFire);
-  fire.once('destroy', () => scene.events.off(Phaser.Scenes.Events.UPDATE, drawFire));
-  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.UPDATE, drawFire));
+  scene.events.on(Phaser.Scenes.Events.UPDATE, animateFire);
+  fire.once('destroy', () => {scene.events.off(Phaser.Scenes.Events.UPDATE, animateFire); tongues.forEach(t=>{if(t.image.scene)t.image.destroy();});});
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.UPDATE, animateFire));
   const b = { x: centerX, y: 530, width: 300, height: 66 };
   menuButton(scene,b.x,b.y,b.width,b.height,onStart,true);
   scene.add.text(b.x,b.y,'게임 시작',{...menuFont,color:'#302719'}).setOrigin(.5);
   scene.add.text(centerX, height - 55, 'NYAWOONG STUDIO', {
     fontFamily,
-    fontSize: '9.5px',
+    fontSize: '15px',
     color: '#a4b7b5',
     letterSpacing: 2,
   }).setOrigin(0.5);
