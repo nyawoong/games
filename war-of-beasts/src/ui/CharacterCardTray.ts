@@ -11,7 +11,7 @@ export class CharacterCardTray {
   private locked = false;
   private evolutionUnlocked = false;
   private canEvolve(i:number){return i>=0 && i<8 && this.evolutionUnlocked && !this.evolved.has(i) && this.coins>=3;}
-  setEvolutionUnlocked(value:boolean){if(this.evolutionUnlocked===value)return;this.evolutionUnlocked=value;this.cancel();this.clearSelection();}
+  setEvolutionUnlocked(value:boolean){if(this.evolutionUnlocked===value)return;this.evolutionUnlocked=value;this.refresh();}
   private costs: number[] = characters.map(c=>c.cost);
   private evolutionLabels: Phaser.GameObjects.Text[] = [];
   private costLabels: Phaser.GameObjects.Text[] = [];
@@ -62,7 +62,7 @@ export class CharacterCardTray {
   }
   spellHit(_p:Phaser.Input.Pointer){return -1;}
 
-  constructor(scene: Phaser.Scene, private readonly deploy?: { preview: (p: Phaser.Input.Pointer, c: typeof characters[number]) => void; drop: (p: Phaser.Input.Pointer, c: typeof characters[number]) => void; cancel: () => void; evolve: (index:number)=>void; spell: (index:number,p?:Phaser.Input.Pointer)=>void; spellPreview:(index:number,p:Phaser.Input.Pointer)=>void }, private readonly deck:number[]=characters.map((_,i)=>i), private readonly spellCards:{name:string;cost:number;icon:string}[]=[]) {
+  constructor(scene: Phaser.Scene, private readonly deploy?: { preview: (p: Phaser.Input.Pointer, c: typeof characters[number]) => void; drop: (p: Phaser.Input.Pointer, c: typeof characters[number]) => boolean; cancel: () => void; evolve: (index:number)=>void; spell: (index:number,p?:Phaser.Input.Pointer)=>void; spellPreview:(index:number,p:Phaser.Input.Pointer)=>void }, private readonly deck:number[]=characters.map((_,i)=>i), private readonly spellCards:{name:string;cost:number;icon:string}[]=[]) {
     const a = this.area;
     this.content = scene.add.container(a.x, a.y).setDepth(15);
     const shimmer=()=>this.refresh(scene.time.now);
@@ -122,7 +122,7 @@ export class CharacterCardTray {
   clearSelection(): void { this.selected = -1; this.spellIndex=-1; this.refresh(); }
   setCoins(value: number): void {
     this.coins = value;
-    if (this.selection && (this.costs[this.selected] > value || this.canEvolve(this.selected))) this.selected = -1;
+    if (this.selection && (this.costs[this.selected] > value)) this.selected = -1;
     if(this.spellIndex>=0&&this.costs[this.spellIndex+8]>value)this.spellIndex=-1;
     this.refresh();
   }
@@ -161,7 +161,7 @@ export class CharacterCardTray {
   private move(p: Phaser.Input.Pointer): void {
     const g=this.gesture;if(!g||p.id!==g.id)return;if(!p.isDown){this.cancel();return;}
     const dx=p.x-g.x,dy=p.y-g.y,c=characters[g.index];
-    if(g.mode==='pending'&&Math.hypot(dx,dy)>this.area.dragThreshold){
+    if(g.mode==='pending'&&Math.hypot(dx,dy)>24){
       if(dy<0&&-dy>Math.abs(dx)&&c&&this.canEvolve(g.index)){this.cancel();this.clearSelection();this.deploy?.evolve(g.index);return;}
       if(dy<0&&-dy>Math.abs(dx)&&c&&this.costs[g.index]<=this.coins){g.mode='deploy';this.spellIndex=-1;this.selected=g.index;this.refresh();}else g.mode='ignored';
     }
@@ -169,8 +169,8 @@ export class CharacterCardTray {
   }
   private up(p: Phaser.Input.Pointer): void {
     const g=this.gesture;if(!g||p.id!==g.id)return;
-    if(g.mode==='deploy'){this.deploy?.drop(p,characters[g.index]);this.clearSelection();this.cancel();return;}
-    if(g.mode==='pending'&&this.inside(p)&&Math.hypot(p.x-g.x,p.y-g.y)<=this.area.dragThreshold&&g.index>=0){
+    if(g.mode==='deploy'){this.gesture=undefined;this.deploy?.drop(p,characters[g.index]);this.deploy?.cancel();return;}
+    if(g.mode==='pending'&&this.inside(p)&&Math.hypot(p.x-g.x,p.y-g.y)<=24&&g.index>=0){
       if(g.index>=8){const i=g.index-8,was=this.spellIndex===i;this.clearSelection();if(!was&&this.coins>=this.costs[g.index]){this.spellIndex=i;this.deploy?.spell(i);this.refresh();}this.cancel();return;}
       if(this.canEvolve(g.index)){this.cancel();this.clearSelection();this.deploy?.evolve(g.index);return;}
       if(this.costs[g.index]<=this.coins){this.spellIndex=-1;this.selected=this.selected===g.index?-1:g.index;this.refresh();}

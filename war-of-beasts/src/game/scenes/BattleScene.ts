@@ -342,9 +342,32 @@ export class BattleScene extends Phaser.Scene {
       elements.forEach((e,i)=>{const info=elementInfo[e],x=(i%2?1:-1)*75,y=-37+Math.floor(i/2)*103;const rect=this.add.rectangle(x,y,140,91,0x344b43).setStrokeStyle(2,info.color).setInteractive({useHandCursor:true});modal!.add(rect);modal!.add(this.add.text(x,y-14,info.name,{fontSize:'23px',color:'#'+info.color.toString(16)}).setOrigin(.5));modal!.add(this.add.text(x,y+17,evolutionSkills[c.id]?.[e]??info.desc,{fontSize:'13px',color:'#ffffff'}).setOrigin(.5));rect.on('pointerdown',()=>choose(e));});
       let remaining=5;choiceTimer=this.time.addEvent({delay:1000,repeat:4,callback:()=>{remaining--;timer.setText(`${remaining}초`);if(!remaining)choose(randomElement());}});
     };
+    const touchDebug=new URLSearchParams(window.location.search).get('touchdebug')==='1';
+    const debugLabel=touchDebug?this.add.text(8,90,'TOUCH DEBUG',{fontSize:'13px',color:'#ffffff',backgroundColor:'#15202a',wordWrap:{width:510}}).setDepth(50):undefined;
+    const report=(p:Point,reason:string,ok=false)=>{
+      debugLabel?.setText(`${reason} | ${Math.round(p.x)},${Math.round(p.y)} | coin ${coins.toFixed(2)}`);
+      if(ok&&!touchDebug)return;
+      const mark=this.add.graphics().setDepth(20);
+      if(ok)mark.lineStyle(2,0x80ff99).strokeCircle(p.x,p.y,10);
+      else mark.lineStyle(3,0xff7777,.95).lineBetween(p.x-9,p.y-9,p.x+9,p.y+9).lineBetween(p.x-9,p.y+9,p.x+9,p.y-9);
+      this.tweens.add({targets:mark,alpha:0,duration:450,onComplete:()=>mark.destroy()});
+    };
+    const spawnReason=(p:Point,c:typeof characters[number])=>{
+      if(this.ended||modal)return 'BLOCKED';
+      if(!valid(p,this.buildings)||!inSpawnZone(p,'ally'))return 'INVALID ZONE';
+      if(coins<this.cost(c))return 'LOW COINS';
+      if(this.units.some(u=>u.hp>0&&Math.hypot(u.body.x-p.x,u.body.y-p.y)<24))return 'UNIT OVERLAP';
+      return '';
+    };
+    const deployAt=(p:Point,c:typeof characters[number])=>{
+      const reason=spawnReason(p,c);
+      if(reason){report(p,reason);return false;}
+      if(!this.spawn(c,{x:p.x,y:p.y})){report(p,'NO ROUTE');return false;}
+      coins-=this.cost(c);summons++;tray.rotate(characters.indexOf(c));sync();report(p,'SUMMON OK',true);return true;
+    };
     const tray = new CharacterCardTray(this, {
-      preview: (p,c)=>{ aiming=false;if(this.ended)return; const ok=valid(p,this.buildings)&&inSpawnZone(p,"ally")&&coins>=this.cost(c); ghost.clear().setVisible(true).setPosition(p.x,p.y); ghost.fillStyle(c.color,.45).fillCircle(0,0,18); ghost.lineStyle(2,ok?0x91e8a0:0xff7777).strokeCircle(0,0,21); },
-      drop: (p,c)=>{ghost.setVisible(false); if(!this.ended && coins>=this.cost(c) && valid(p,this.buildings)&&inSpawnZone(p,"ally")&&this.spawn(c,{x:p.x,y:p.y})){coins-=this.cost(c);summons++;tray.rotate(characters.indexOf(c));sync();}},
+      preview: (p,c)=>{ aiming=false;if(this.ended)return; const ok=!spawnReason(p,c); ghost.clear().setVisible(true).setPosition(p.x,p.y); ghost.fillStyle(c.color,.45).fillCircle(0,0,18); ghost.lineStyle(2,ok?0x91e8a0:0xff7777).strokeCircle(0,0,21); },
+      drop: (p,c)=>{ghost.setVisible(false);return deployAt(p,c);},
       cancel: ()=>ghost.setVisible(false),
       evolve:openEvolution,
       spell:(i,p)=>{spell=chosenSpells[i];if(p){if(inField(p))cast(p);return;}if(targeted(spell))aiming=true;else cast({x:L.width/2,y:bank+65});},
@@ -456,23 +479,29 @@ export class BattleScene extends Phaser.Scene {
 
     };
     this.events.on('update',tutorialUpdate);
-    let start: Point | undefined;
-    const down = (p: Phaser.Input.Pointer) => { start = !modal && tray.spellHit(p)<0 && p.y >= Math.max(68,L.field.y) && p.y < L.cards.y-40 && p.y <= bottom && p.x >= L.field.x && p.x <= L.field.x+L.field.width ? { x:p.x, y:p.y } : undefined; };
-    const up = (p: Phaser.Input.Pointer) => {
-      const origin = start; start = undefined;
-      const c = tray.selection;
-      if (this.ended || modal || !origin || Math.hypot(p.x-origin.x,p.y-origin.y)>10) return;
-      if(aiming&&tray.selectedSpell>=0){if(p.x>=L.field.x&&p.x<=L.field.x+L.field.width&&p.y>=L.field.y&&p.y<=bottom)cast(p);return;}
-      if(!c)return;
-      if (!valid(p,this.buildings) || !inSpawnZone(p,'ally')) {
-        const mark=this.add.graphics().setDepth(6);
-        mark.lineStyle(3,0xff7777,0.95).lineBetween(p.x-9,p.y-9,p.x+9,p.y+9).lineBetween(p.x-9,p.y+9,p.x+9,p.y-9);
-        this.tweens.add({targets:mark,alpha:0,duration:450,onComplete:()=>mark.destroy()});
-        return;
+    let start: (Point & {id:number; at:number}) | undefined;
+    const resetTouch=()=>{start=undefined;};
+    const down=(p:Phaser.Input.Pointer)=>{
+      if(start||modal||this.ended||!p.leftButtonDown())return;
+      if(p.y>=Math.max(68,L.field.y)&&p.y<L.cards.y&&inField(p)){
+        start={x:p.x,y:p.y,id:p.id,at:performance.now()};
+        debugLabel?.setText(`DOWN ${Math.round(p.x)},${Math.round(p.y)} | ${tray.selection?.name??'NO UNIT'}`);
       }
-      if(coins<this.cost(c)||this.units.some(u=>u.hp>0&&Math.hypot(u.body.x-p.x,u.body.y-p.y)<24))return;
-      if(this.spawn(c, {x:p.x,y:p.y})){ coins -= this.cost(c); summons++; tray.rotate(characters.indexOf(c)); sync(); }
     };
+    const up=(p:Phaser.Input.Pointer)=>{
+      if(!start||start.id!==p.id)return;
+      const origin=start;resetTouch();
+      if(this.ended||modal)return;
+      if(Math.hypot(p.x-origin.x,p.y-origin.y)>24){if(touchDebug)report(p,'TOUCH MOVED');return;}
+      if(aiming&&tray.selectedSpell>=0){if(inField(p))cast(p);else report(p,'INVALID SPELL ZONE');return;}
+      const c=tray.selection;
+      if(!c){if(touchDebug)report(p,'NO SELECTION');return;}
+      if(deployAt(p,c)&&debugLabel)debugLabel.setText(debugLabel.text+` | ${Math.round(performance.now()-origin.at)}ms down-up`);
+    };
+    this.input.on('pointerupoutside',resetTouch);
+    this.game.events.on(Phaser.Core.Events.BLUR,resetTouch);
+    this.events.on(Phaser.Scenes.Events.PAUSE,resetTouch);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>{this.input.off('pointerupoutside',resetTouch);this.game.events.off(Phaser.Core.Events.BLUR,resetTouch);this.events.off(Phaser.Scenes.Events.PAUSE,resetTouch);});
     this.finish = (result) => {
       if(this.ended)return;
       if(tutorial&&lesson<6)return;
