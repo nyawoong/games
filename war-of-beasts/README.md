@@ -68,3 +68,21 @@ AGENTS.md
 상위 저장소 설정은 변경하지 않습니다.
 
 구성 참고: [Vite 공식 가이드](https://vite.dev/guide/), [Phaser Scale Manager](https://phaser.io/oss/docs/phaser/concepts/scale-manager).
+
+### STEP 21-HF 실행 복구
+
+이 패키지는 기존 그래픽과 STEP 21까지 누적된 전체 소스(의존성 설치 파일, 잠금 파일 포함)를 담고 있습니다. 기존 프로젝트와 별도의 폴더에 압축을 풀고 해당 폴더에서 실행해 주세요. `node_modules`는 포함되지 않습니다.
+
+```powershell
+npm.cmd ci
+npm.cmd run dev -- --force
+```
+
+개발 서버가 알려 주는 주소(기본 http://127.0.0.1:5173/)로 접속합니다. 기존 Vite 개발 서버가 실행 중이면 먼저 Ctrl+C로 종료합니다. 화면이 정상적으로 나오지 않는다면 F12 → Console 오류 메시지를 확인합니다.
+
+### STEP 22 연속 도전
+
+- 게임 시작: STAGE 01 덱 구성 또는 저장된 스테이지 이어하기.
+- 승리하면 다음 스테이지로 자동 저장됩니다. 게임 도중 종료하면 해당 스테이지의 덱 구성부터 다시 시작합니다.
+- 기록은 동일 브라우저, 동일 주소에서 유지됩니다. 개발 확인용 난이도 선택: http://127.0.0.1:5173/?devDifficulty=1
+- 기존 프로젝트 업데이트 시 개발 서버를 종료한 다음 ZIP 내부의 모든 폴더와 파일을 `war-of-beasts` 루트에 덮어쓰고 `npm.cmd run dev -- --force`로 실행합니다. `package.json` 의존성은 이전 단계와 동일하므로 이미 설치되어 있다면 재설치할 필요는 없습니다. 로컬 변경은 먼저 백업하세요.

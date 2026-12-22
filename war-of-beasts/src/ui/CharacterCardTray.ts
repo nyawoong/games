@@ -2,7 +2,7 @@ import {paintCard,cardContents,cardOverlay} from './characterCardArt';
 import Phaser from 'phaser';
 import { battleLayout } from '../config/battleLayout';
 import { characters } from '../data/characters';
-import { Element, elementInfo } from '../data/evolution';
+import { Element, elementInfo, evolutionCost } from '../data/evolution';
 import { label } from './battlePrimitives';
 
 /** 카드 선택만 관리하는 UI. 소환이나 게임 자원에는 영향을 주지 않습니다. */
@@ -10,23 +10,30 @@ export class CharacterCardTray {
 
   private locked = false;
   private evolutionUnlocked = false;
-  private canEvolve(i:number){return i>=0 && i<8 && this.evolutionUnlocked && !this.evolved.has(i) && this.coins>=3;}
+  private evolutionReady(i:number){return i>=0 && i<8 && this.evolutionUnlocked && !this.evolved.has(i);}
+  private canEvolve(i:number){return this.evolutionReady(i) && this.coins>=evolutionCost;}
+  private evolutionButtons: Phaser.GameObjects.Container[]=[];
+  private hitEvolution(p:Phaser.Input.Pointer,index:number){const slot=this.deck.indexOf(index);return this.evolutionReady(index)&&slot>=0&&slot<this.area.visible&&Math.hypot(p.x-(this.area.x+slot*(this.cardWidth+this.area.gap)+24),p.y-(this.area.y+24))<=22;}
   setEvolutionUnlocked(value:boolean){if(this.evolutionUnlocked===value)return;this.evolutionUnlocked=value;this.refresh();}
   private costs: number[] = characters.map(c=>c.cost);
   private evolutionLabels: Phaser.GameObjects.Text[] = [];
   private costLabels: Phaser.GameObjects.Text[] = [];
   private evolved = new Set<number>();
+  private evolutionDisplay = new Map<number,string>();
   setLocked(value:boolean){this.locked=value;this.cancel();this.clearSelection();}
   setEvolution(index:number, element:Element, remaining:number){
+    const display=remaining>0?`${remaining}초`:elementInfo[element].name;
+    if(this.evolutionDisplay.get(index)===display)return;
+    this.evolutionDisplay.set(index,display);
     this.evolved.add(index);
-    this.evolutionLabels[index].setText(remaining>0?`${remaining}초`:elementInfo[element].name).setColor('#'+elementInfo[element].color.toString(16));
+    this.evolutionLabels[index].setText(display).setColor('#'+elementInfo[element].color.toString(16));
     this.costs[index]=characters[index].cost;
     this.costLabels[index].setText(String(this.costs[index]));if(this.selected===index&&this.costs[index]>this.coins)this.selected=-1;this.refresh();
   }
   private nextPreview?: Phaser.GameObjects.Container;
   private nextIndex = -2;
   private selected = -1;
-  private gesture?: { id: number; x: number; y: number; mode: "pending" | "ignored" | "deploy"; index: number };
+  private gesture?: { id: number; x: number; y: number; mode: "pending" | "ignored" | "deploy" | "evolve"; index: number };
   private readonly content: Phaser.GameObjects.Container;
   private readonly groups: Phaser.GameObjects.GameObject[][] = [];
   private coins = 5;
@@ -91,11 +98,16 @@ export class CharacterCardTray {
       const gray=make(grayKey).setTint(0x8c8c8c),color=make(key);art.destroy();
       const line=scene.add.graphics();
       this.chargeArt.push({gray,color,line,ratio:Math.min(1,this.coins/this.costs[index]),readyAt:-1000,ready:this.coins>=this.costs[index]});
-      const group=[frame,gray,color,line,...contents.objects.slice(1),evolution];
+      const button=scene.add.container(24,24);
+      const badge=scene.add.graphics();badge.fillStyle(0x352219).fillCircle(0,0,20).lineStyle(2,0xffd76a).strokeCircle(0,0,20);
+      badge.fillStyle(0xffdf83).fillTriangle(-10,0,0,-12,10,0).fillRect(-4,0,8,11);
+      button.add(badge);this.evolutionButtons.push(button);
+      const group=[frame,gray,color,line,...contents.objects.slice(1),evolution,button];
       group.slice(1).forEach(o=>{o.x+=x;});
       this.groups.push(group);
       this.content.add(group);
       if(slot<0||slot>=a.visible)group.forEach(o=>o.setVisible(false));
+      button.setVisible(false);
     });
     label(scene,a.x+a.width-48,a.y-20,'다음',15).setOrigin(1,.5).setDepth(19);
     this.updateNextPreview();
@@ -104,12 +116,14 @@ export class CharacterCardTray {
     scene.input.on('pointerup', this.up, this);
     scene.input.on('pointerupoutside', this.cancel, this);
     scene.game.events.on(Phaser.Core.Events.BLUR, this.cancel, this);
+    scene.events.on(Phaser.Scenes.Events.PAUSE, this.cancel, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       scene.input.off('pointerdown', this.down, this);
       scene.input.off('pointermove', this.move, this);
       scene.input.off('pointerup', this.up, this);
       scene.input.off('pointerupoutside', this.cancel, this);
       scene.game.events.off(Phaser.Core.Events.BLUR, this.cancel, this);
+      scene.events.off(Phaser.Scenes.Events.PAUSE, this.cancel, this);
     });
   }
 
@@ -133,7 +147,8 @@ export class CharacterCardTray {
       if(ready&&!art.ready)art.readyAt=now;art.ready=ready;
       art.ratio=Math.abs(target-art.ratio)<.002?target:art.ratio+(target-art.ratio)*.35;
       const selected=i===this.selected||this.spellIndex>=0&&i===this.spellIndex+8;
-      const evolve=this.canEvolve(i),w=this.cardWidth,h=this.area.height;
+      const evolve=this.evolutionReady(i),w=this.cardWidth,h=this.area.height;
+      this.evolutionButtons[i].setVisible(evolve&&!this.locked).setAlpha(this.canEvolve(i)?1:.5);
       paintCard(frame,w,h,ready||selected);
       if(art.ratio<1){frame.fillStyle(0x343638).fillRect(7,7,w-14,Math.max(0,(h-14)*(1-art.ratio)));}
       const cut=h*(1-art.ratio),top=art.color.y-art.color.displayHeight*art.color.originY;
@@ -142,7 +157,8 @@ export class CharacterCardTray {
       art.color.setAlpha(fraction>=1?0:1);
       art.line.clear();
       if(art.ratio>0&&art.ratio<1){const y=Phaser.Math.Clamp(cut,7,h-7);art.line.lineStyle(1,0xffffff,.5).lineBetween(7,y,w-7,y);}
-      if(evolve)drawEnergy(frame,w,h,now);else if(selected||ready&&now-art.readyAt<450)drawSweep(frame,w,h,now);
+      if(evolve)drawEnergy(frame,w,h,now);
+      if(selected||ready&&now-art.readyAt<450)drawSweep(frame,w,h,now);
     });
   }
 
@@ -155,24 +171,25 @@ export class CharacterCardTray {
     if(this.locked||this.gesture||!p.leftButtonDown())return;
     if(!this.inside(p))return;
     const local=p.x-this.area.x,slot=Math.floor(local/(this.cardWidth+this.area.gap));
-    const index=local%(this.cardWidth+this.area.gap)<=this.cardWidth?this.indexAt(slot):-1;
-    this.gesture={id:p.id,x:p.x,y:p.y,mode:'pending',index};
+    const index=slot>=0&&slot<this.area.visible&&local%(this.cardWidth+this.area.gap)<=this.cardWidth?this.indexAt(slot):-1;
+    if(index<0)return;
+    this.gesture={id:p.id,x:p.x,y:p.y,mode:this.hitEvolution(p,index)?'evolve':'pending',index};
   }
   private move(p: Phaser.Input.Pointer): void {
     const g=this.gesture;if(!g||p.id!==g.id)return;if(!p.isDown){this.cancel();return;}
     const dx=p.x-g.x,dy=p.y-g.y,c=characters[g.index];
+    if(g.mode==='evolve'&&Math.hypot(dx,dy)>24){g.mode='ignored';return;}
     if(g.mode==='pending'&&Math.hypot(dx,dy)>24){
-      if(dy<0&&-dy>Math.abs(dx)&&c&&this.canEvolve(g.index)){this.cancel();this.clearSelection();this.deploy?.evolve(g.index);return;}
       if(dy<0&&-dy>Math.abs(dx)&&c&&this.costs[g.index]<=this.coins){g.mode='deploy';this.spellIndex=-1;this.selected=g.index;this.refresh();}else g.mode='ignored';
     }
     if(g.mode==='deploy')this.deploy?.preview(p,c);
   }
   private up(p: Phaser.Input.Pointer): void {
     const g=this.gesture;if(!g||p.id!==g.id)return;
+    if(g.mode==='evolve'){this.gesture=undefined;if(Math.hypot(p.x-g.x,p.y-g.y)<=24&&this.hitEvolution(p,g.index)&&this.canEvolve(g.index))this.deploy?.evolve(g.index);return;}
     if(g.mode==='deploy'){this.gesture=undefined;this.deploy?.drop(p,characters[g.index]);this.deploy?.cancel();return;}
     if(g.mode==='pending'&&this.inside(p)&&Math.hypot(p.x-g.x,p.y-g.y)<=24&&g.index>=0){
       if(g.index>=8){const i=g.index-8,was=this.spellIndex===i;this.clearSelection();if(!was&&this.coins>=this.costs[g.index]){this.spellIndex=i;this.deploy?.spell(i);this.refresh();}this.cancel();return;}
-      if(this.canEvolve(g.index)){this.cancel();this.clearSelection();this.deploy?.evolve(g.index);return;}
       if(this.costs[g.index]<=this.coins){this.spellIndex=-1;this.selected=this.selected===g.index?-1:g.index;this.refresh();}
     }this.cancel();
   }

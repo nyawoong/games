@@ -51,7 +51,7 @@ export function createStartScreen(scene: Phaser.Scene, onStart: () => void): voi
   scene.events.on(Phaser.Scenes.Events.UPDATE, animateFire);
   fire.once('destroy', () => {scene.events.off(Phaser.Scenes.Events.UPDATE, animateFire); tongues.forEach(t=>{if(t.image.scene)t.image.destroy();});});
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.UPDATE, animateFire));
-  const b = { x: centerX, y: 530, width: 300, height: 66 };
+  const b = { x: centerX, y: 530, width: 360, height: 66 };
   menuButton(scene,b.x,b.y,b.width,b.height,onStart,true);
   scene.add.text(b.x,b.y,'게임 시작',{...menuFont,color:'#302719'}).setOrigin(.5);
   scene.add.text(centerX, height - 55, 'NYAWOONG STUDIO', {

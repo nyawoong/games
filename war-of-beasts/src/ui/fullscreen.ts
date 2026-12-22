@@ -11,6 +11,8 @@ export function installFullscreen(game:Phaser.Game){
 function dialog(message:string,actions:[string,()=>void][]){
   document.getElementById('wob-screen-dialog')?.remove();
   const overlay=document.createElement('div');overlay.id='wob-screen-dialog';overlay.className='wob-screen-overlay';
+  // DOM 안내의 조작이 뒤쪽 Phaser 게임 버튼으로 전달되지 않도록 한다.
+  for(const name of ['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend'])overlay.addEventListener(name,e=>e.stopPropagation());
   const panel=document.createElement('div');panel.className='wob-screen-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
   const text=document.createElement('p');text.textContent=message;panel.append(text);
   for(const [title,action] of actions){const b=document.createElement('button');b.textContent=title;b.onclick=()=>{overlay.remove();action();};panel.append(b);}

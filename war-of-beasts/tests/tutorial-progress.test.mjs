@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {nextTutorialLesson as next,tutorialTargets as targets,tutorialRules} from '../src/game/tutorialProgress.ts';
+const initial={summons:0,recharged:0,kills:0,casts:0,evolutions:0,formation:false};
+test('tutorial proceeds only by successful actions, not selection or elapsed time',()=>{
+ assert.equal(next(0,initial),0);
+ assert.equal(next(0,{...initial,summons:1}),1);
+ assert.equal(next(1,{...initial,summons:5,recharged:.9}),1);
+ assert.equal(next(1,{...initial,recharged:tutorialRules.rechargeLessonCoins}),2);
+ assert.equal(next(2,initial),2);
+ assert.equal(next(2,{...initial,kills:1}),3);
+ assert.equal(next(3,initial),3);
+ assert.equal(next(3,{...initial,casts:1}),4);
+ assert.equal(next(4,{...initial,kills:3}),4);
+ assert.equal(next(4,{...initial,evolutions:1}),5);
+ assert.equal(next(5,{...initial,evolutions:3}),5);
+ assert.equal(next(5,{...initial,evolutions:3,formation:true}),6);
+ assert.equal(next(6,initial),6);
+});
+test('training waves are limited to required kill lessons and stop when a chance is ready',()=>{
+ assert.equal(targets(0,0,false,0),0);
+ assert.equal(targets(2,0,false,0),1);
+ assert.equal(targets(2,1,false,0),0);
+ assert.equal(targets(3,1,false,0),0);
+ assert.equal(targets(4,1,false,0),2);
+ assert.equal(targets(4,3,true,0),0);
+ assert.equal(targets(5,3,false,1),3);
+ assert.equal(targets(5,7,true,1),0);
+ assert.equal(targets(5,12,false,3),0);
+ assert.equal(targets(6,0,false,0),0);
+});

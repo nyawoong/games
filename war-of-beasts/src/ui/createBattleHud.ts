@@ -5,8 +5,8 @@ import { label } from './battlePrimitives';
 
 export function createBattleHud(scene: Phaser.Scene) {
   const {header}=layout, radius=12, gap=34, firstX=layout.cards.x+radius;
-  scene.add.rectangle(14,8,158,34,0x101c2c,.6).setOrigin(0).setDepth(17);
-  label(scene,24,25,'남은시간',13).setOrigin(0,.5).setDepth(18);
+  scene.add.rectangle(54,8,118,34,0x101c2c,.6).setOrigin(0).setDepth(17);
+  label(scene,60,25,'남은시간',13).setOrigin(0,.5).setDepth(18);
   const timer=label(scene,162,25,preview.timer,17).setOrigin(1,.5).setDepth(18);
   let x=14;
   for(const [value,color] of [['PLAYER','#9ed5ff'],[' vs ','#ede3cf'],['COM','#ff9c92']]){

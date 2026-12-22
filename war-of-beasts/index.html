@@ -13,10 +13,46 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      html,body{margin:0;background:#101c2c;color:#ede3cf}
+      #wob-boot{position:fixed;inset:0;z-index:1100;display:grid;place-content:center;gap:10px;text-align:center;padding:24px;background:#101c2c;font-family:"Malgun Gothic",sans-serif;pointer-events:none}
+      #wob-boot[data-error="true"]{pointer-events:auto;overflow:auto}
+      #wob-boot-detail{font-size:13px;color:#e6c3a0;overflow-wrap:anywhere;max-width:440px;white-space:pre-wrap}
+      #wob-boot-retry{padding:10px 16px;border:1px solid #b99a5d;border-radius:5px;color:#ede3cf;background:#25374c;font:inherit}
+    </style>
     <title>백수의 전쟁 | WAR OF BEASTS</title>
   </head>
   <body>
     <main id="game" aria-label="백수의 전쟁 · WAR OF BEASTS · NYAWOONG STUDIO"></main>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="wob-boot" role="status" aria-live="polite">
+      <strong id="wob-boot-title">백수천하 실행 중</strong>
+      <span id="wob-boot-detail">게임을 불러오고 있습니다.</span>
+      <button id="wob-boot-retry" type="button" hidden>다시 불러오기</button>
+      <noscript>게임을 실행하려면 JavaScript를 활성화해 주세요.</noscript>
+    </div>
+    <script>
+      // 정적 모듈 로딩 오류가 나도 흰 화면 대신 확인할 수 있는 메시지를 남긴다.
+      (() => {
+        const boot = document.getElementById('wob-boot');
+        const fail = (message) => {
+          if (!boot.isConnected) return;
+          boot.dataset.error = 'true';
+          document.getElementById('wob-boot-title').textContent = '게임 실행 오류';
+          document.getElementById('wob-boot-detail').textContent = String(message || '게임 파일을 불러오지 못했습니다.').slice(0, 400);
+          document.getElementById('wob-boot-retry').hidden = false;
+        };
+        document.getElementById('wob-boot-retry').onclick = () => location.reload();
+        window.addEventListener('error', (e) => { if (e.message) fail(e.message); });
+        window.addEventListener('unhandledrejection', (e) => fail(e.reason?.message || e.reason));
+        window.addEventListener('wob-startup-error', (e) => fail(e.detail));
+        setTimeout(() => { if (boot.dataset.error !== 'true') fail('게임 실행이 지연되고 있습니다. 개발 서버와 Console 오류를 확인해 주세요.'); }, 45000);
+      })();
+    </script>
+    <script type="module">
+      import('/src/main.ts').catch((error) => {
+        console.error('게임 실행 실패:', error);
+        window.dispatchEvent(new CustomEvent('wob-startup-error', { detail: error?.message || String(error) }));
+      });
+    </script>
   </body>
 </html>

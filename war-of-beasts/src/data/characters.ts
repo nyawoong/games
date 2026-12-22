@@ -5,7 +5,7 @@ export const characters = [
   { id: 'rabbit', name: '비월', job: '궁수', cost: 3, color: 0xd6cdc1 },
   { id: 'fox', name: '미호', job: '도사', cost: 4, color: 0xd68e73 },
   { id: 'cat', name: '야묘', job: '자객', cost: 4, color: 0xa5a1c6 },
-  { id: 'owl', name: '부리', job: '의원', cost: 3, color: 0x91b49a },
+  { id: 'owl', name: '약손', job: '의원', cost: 3, color: 0x91b49a },
   { id: 'boar', name: '파군', job: '공성병', cost: 3, color: 0xa39588 },
   { id: 'deer', name: '녹선', job: '주술사', cost: 3, color: 0xc5a9d9 },
 ] as const;

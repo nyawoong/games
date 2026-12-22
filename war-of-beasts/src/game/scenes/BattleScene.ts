@@ -59,6 +59,9 @@ import bearHit from '../../assets/bear-hit.png';
 import bearWalk from '../../assets/bear-walk.png';
 import bearPortrait from '../../assets/bear-portrait.png';
 import { BattleAudio } from '../../audio/BattleAudio';
+import { CombatImpact, type ImpactKind } from '../../ui/CombatImpact';
+import { readFeedbackMode } from '../../ui/combatFeedbackPreference';
+import { attackFeedback, shouldShowDamage, impactSettings as I, recoilOffset, type FeedbackMode, type FeedbackKind } from '../../data/combatFeedback';
 import Phaser from 'phaser';
 import { battleLayout as L, battleTheme } from '../../config/battleLayout';
 import { createBattleHud } from '../../ui/createBattleHud';
@@ -66,22 +69,24 @@ import { createBattleMap, worldDepth } from '../../ui/createBattleMap';
 import { CharacterCardTray } from '../../ui/CharacterCardTray';
 import { characters } from '../../data/characters';
 
-import { Element, Evolution, elements, elementInfo, advantage, randomElement, evolutionSkills } from '../../data/evolution';
+import { Element, Evolution, elements, elementInfo, advantage, randomElement, evolutionSkills, evolutionCost, earnedEvolutionChances, evolutionBalance as EB } from '../../data/evolution';
 
-export type Spell = 'fire'|'fog'|'march'|'wall'|'arrows'|'lightning'|'rocks'|'heal';
+import { stats, speeds, roleCounters, spellRadius, spellRules as SB, spellPulseMs, spells, healingPulseAmount } from '../../data/combatBalance';
+import type { Spell } from '../../data/combatBalance';
+import {difficultyProfile,normalizeDifficulty} from '../../data/difficulty';
+import {recordResult,recommendedDifficulty} from '../difficultyProgress';
+import {finishStage,stageLabel,stageLevel,stageDecisionMs,validDeck,type Checkpoint} from '../campaignProgress';
+import {readCampaign,saveCampaign} from '../../ui/campaignStorage';
+import {readDifficultyProgress,saveDifficultyProgress} from '../../ui/difficultyProgressStorage';
+import { nextTutorialLesson, tutorialTargets, tutorialRules, type TutorialLesson } from '../tutorialProgress';
+import { comDecisionMs, pickDeployment, pickSpell, laneSituation, pickEvolution } from '../ai/comStrategy';
+export { stats, speeds, roleCounters };
+export type { Spell };
+import {applyEvolutionHit,evolutionShield,evolutionAttackRate,evolutionMoveRate,assassinReveal,owlHealAmount,canReceiveOwlCare,cleanseOwlTarget,blinkDestination,mergeDamageOverTime} from '../evolutionCombat';
 const targeted=(_s:Spell)=>true;
-export const spells: Record<Spell,{name:string;cost:number;desc:string}> = {
- fire:{name:'화공',cost:4,desc:'5초간 최대 피해 400'}, fog:{name:'운무',cost:3,desc:'5초간 피아 전투 단절'}, march:{name:'진군',cost:3,desc:'2초간 받는 피해 80% 감소'}, wall:{name:'철벽',cost:3,desc:'3초간 돌벽으로 이동 차단'}, arrows:{name:'천궁',cost:4,desc:'피해 240 · 넉백'}, lightning:{name:'천벌',cost:5,desc:'1.5초간 적군 즉사'}, rocks:{name:'낙석',cost:4,desc:'피해 80 · 기절 3초'}, heal:{name:'회복',cost:4,desc:'2.5초간 최대 체력 50% 회복'}
-};
+export { spells };
 type Point = { x: number; y: number };
-type Unit = { spawnBridge:number; unsupportedSince?:number; retired?:boolean; jump?:{from:Point;to:Point;at:number}; jumpX?:number; sprite?:Phaser.GameObjects.Image; facing?:number; walkPhase?:number; attackUntil?:number; hitUntil?:number; guardUntil?:number; attackFacing?:number; body: Phaser.GameObjects.Container; art: Phaser.GameObjects.Graphics; bar: Phaser.GameObjects.Graphics; path: Point[]; speed: number; side: 'ally'|'enemy'; hp:number; maxHp:number; attack:number; range:number; interval:number; next:number; id:string; element?:Element; slowUntil:number; curseUntil?:number; stunUntil?:number; deepSlowUntil?:number; cost:number; lastTarget?:Unit|Building; streak?:number; charged?:boolean; revealUntil?:number; weakenUntil?:number; armorUntil?:number; healBlockUntil?:number; shield?:number; ambush?:boolean; skillReady?:number; rootUntil?:number; buffUntil?:number; idleAnchor?:Point; stalledMs?:number; bridgeX?:number; chase?:Unit; laneWait?:boolean; laneReason?:string; combatHold?:boolean; };
-export const stats: Record<string,number[]> = { bear:[800,65,22,1000], tiger:[533.333333,120,24,850], rabbit:[400,85,125,900], fox:[400,140,105,1300], cat:[400,110,22,650], owl:[200,45,124,1000], boar:[560,180,25,1200], deer:[400,55,100,1100] };
-export const speeds: Record<string, number> = { bear: 42, tiger: 66, rabbit: 78, fox: 54, cat: 90, owl: 54, boar: 48, deer: 54 };
-// Role counters apply to units only, independently of elemental advantage.
-export const roleCounters: Record<string, readonly string[]> = {
-  bear: ['cat'], tiger: ['bear'], rabbit: ['tiger'], fox: ['bear'],
-  cat: ['rabbit', 'fox', 'owl', 'deer'], owl: [], boar: [], deer: [],
-};
+type Unit = { dotVisual?:Element;impactAt?:number;impactAngle?:number;impactStrong?:boolean;lastImpact?:number;lastCue?:number;spawnBridge:number; unsupportedSince?:number; retired?:boolean; jump?:{from:Point;to:Point;at:number}; jumpX?:number; sprite?:Phaser.GameObjects.Image; facing?:number; walkPhase?:number; attackUntil?:number; hitUntil?:number; guardUntil?:number; attackFacing?:number; body: Phaser.GameObjects.Container; art: Phaser.GameObjects.Graphics; bar: Phaser.GameObjects.Graphics; path: Point[]; speed: number; side: 'ally'|'enemy'; hp:number; maxHp:number; attack:number; range:number; interval:number; next:number; id:string; element?:Element; slowUntil:number; curseUntil?:number; stunUntil?:number; deepSlowUntil?:number; cost:number; lastTarget?:Unit|Building; streak?:number; charged?:boolean; revealUntil?:number; weakenUntil?:number; armorUntil?:number; healBlockUntil?:number; shield?:number; ambush?:boolean; skillReady?:number; rootUntil?:number; buffUntil?:number; idleAnchor?:Point; stalledMs?:number; bridgeX?:number; chase?:Unit; laneWait?:boolean; laneReason?:string; combatHold?:boolean; };
 const radius = 12;
 const bottom = L.field.y + L.field.height;
 const bank = L.river.y + L.river.height;
@@ -116,27 +121,28 @@ export class BattleScene extends Phaser.Scene {
   private ended = false;
   private laneDebugAt=0;
   private audio = new BattleAudio();
+  private feedbackMode:FeedbackMode='key';
+  private impact!:CombatImpact;
   private activeFormations = new Set<string>();
-  private zones: {spell:Spell;side:Unit['side'];p:Point;r:number;end:number;next:number;g:Phaser.GameObjects.Graphics;hit:Set<Unit>;buildingHit:Set<Building>;fired?:boolean;fireStart?:number;fireOrigin?:Point;flight?:Phaser.GameObjects.Graphics}[]=[];
+  private zones: {spell:Spell;side:Unit['side'];p:Point;r:number;end:number;next:number;g:Phaser.GameObjects.Graphics;hit:Set<Unit>;buildingHit:Set<Building>;pulseIndex:number;fired?:boolean;fireStart?:number;fireOrigin?:Point;flight?:Phaser.GameObjects.Graphics}[]=[];
   private protectedBy(u:Unit,spell:Spell):boolean {
     return this.zones.some(z=>z.spell===spell&&(spell==='fog'||z.side===u.side)&&z.end>this.elapsed&&Math.hypot(u.body.x-z.p.x,u.body.y-z.p.y)<=z.r);
   }
   private fogged(p:Point):boolean {return this.zones.some(z=>z.spell==='fog'&&z.end>this.elapsed&&Math.hypot(p.x-z.p.x,p.y-z.p.y)<=z.r);}
   private castSpell(spell:Spell,side:Unit['side'],p:Point):void {
     this.audio.play(spell);
-    const r=spell==='fire'?115:spell==='lightning'?45:spell==='arrows'?95:spell==='rocks'?70:spell==='wall'?38:85;
-    const durations:Record<Spell,number>={fire:5000,arrows:1500,lightning:1500,rocks:3000,heal:2500,fog:5000,march:2000,wall:3000};
-    const colors:Record<Spell,number>={fire:0xff7040,arrows:0xe5d4a0,lightning:0x9cdcff,rocks:0xb59a80,heal:0x85e85a,fog:0xb7c5d6,march:0xffdf45,wall:0x998d7b};
+    const r=spellRadius[spell];
+    const rule=SB[spell];
     const g=this.add.graphics().setDepth(2).setPosition(p.x,p.y);
     if(spell==='fire'){
       const palace=this.buildings.find(b=>b.side===side&&b.kind==='palace');
       const origin={x:palace?.x??p.x,y:(palace?.y??p.y)-20};
-      const start=this.elapsed+800;
-      this.zones.push({spell,side,p,r,end:start+5000,next:start,g,hit:new Set(),buildingHit:new Set(),fireStart:start,fireOrigin:origin,flight:this.add.graphics().setDepth(8)});
+      const start=this.elapsed+SB.fire.flightMs;
+      this.zones.push({spell,side,p,r,end:start+SB.fire.duration,next:start,g,hit:new Set(),buildingHit:new Set(),pulseIndex:0,fireStart:start,fireOrigin:origin,flight:this.add.graphics().setDepth(8)});
       return;
     }
-    g.fillStyle(colors[spell],spell==='wall'?.85:.22).fillCircle(0,0,r).lineStyle(3,colors[spell],.85).strokeCircle(0,0,r);
-    this.zones.push({spell,side,p,r,end:this.elapsed+durations[spell],next:this.elapsed+(spell==='arrows'?500:0),g,hit:new Set(),buildingHit:new Set()});
+    g.fillStyle(rule.color,spell==='wall'?.85:.22).fillCircle(0,0,r).lineStyle(3,rule.color,.85).strokeCircle(0,0,r);
+    this.zones.push({spell,side,p,r,end:this.elapsed+rule.duration,next:this.elapsed+(spell==='arrows'?SB.arrows.delay:0),g,hit:new Set(),buildingHit:new Set(),pulseIndex:0});
   }
   private drawFire(z:typeof this.zones[number]):void {
     const t=this.elapsed-(z.fireStart??this.elapsed), g=z.g, flight=z.flight!;
@@ -179,20 +185,21 @@ export class BattleScene extends Phaser.Scene {
       if(this.elapsed>=z.end){z.g.destroy();z.flight?.destroy();continue;}
       if(z.spell==='fire'){this.drawFire(z);if(this.elapsed<(z.fireStart??0))continue;}
       const pulse=this.elapsed>=z.next;
-      if(pulse)z.next+=500;
+      const pulseIndex=z.pulseIndex;
+      if(pulse){z.next+=spellPulseMs;z.pulseIndex++;}
       for(const u of this.units){
         if(u.hp<=0||Math.hypot(u.body.x-z.p.x,u.body.y-z.p.y)>z.r)continue;
-        if(z.spell==='heal'&&u.side===z.side&&pulse)this.healUnit(u,u.maxHp*.1);
+        if(z.spell==='heal'&&u.side===z.side&&pulse){if(this.healUnit(u,healingPulseAmount(u.maxHp,pulseIndex),z.hit.has(u)?'regen':'heal')>0)z.hit.add(u);}
         if(u.side===z.side)continue;
-        if(z.spell==='lightning'&&!(this.practice&&u.side==='ally')){this.floating(u,-u.hp);u.hp=0;}
-        if(z.spell==='rocks'&&!z.hit.has(u)){z.hit.add(u);this.hurt(u,80,'spell');u.stunUntil=Math.max(u.stunUntil??0,this.elapsed+3000);}
-        if(z.spell==='fire'&&pulse)this.hurt(u,40,'spell');
-        if(z.spell==='arrows'&&pulse&&!z.fired){this.hurt(u,240,'spell');const d=Math.hypot(u.body.x-z.p.x,u.body.y-z.p.y)||1;const q={x:u.body.x+(u.body.x-z.p.x)/d*30,y:u.body.y+(u.body.y-z.p.y)/d*30};if(valid(q,this.buildings,q.y< L.river.y?'enemy':'ally'))u.body.setPosition(q.x,q.y);}
+        if(z.spell==='lightning'&&!z.hit.has(u)){z.hit.add(u);this.hurt(u,SB.lightning.unitDamage,'spell','spell',z.p,0xb4dfff);}
+        if(z.spell==='rocks'&&!z.hit.has(u)){z.hit.add(u);this.hurt(u,SB.rocks.unitDamage,'spell','spell',z.p,0xd2b48c);u.stunUntil=Math.max(u.stunUntil??0,this.elapsed+SB.rocks.stunMs);}
+        if(z.spell==='fire'&&pulse){if(this.hurt(u,SB.fire.unitTickDamage,'spell',z.hit.has(u)?'spellDot':'spell',z.p,0xff8545)>0)z.hit.add(u);}
+        if(z.spell==='arrows'&&pulse&&!z.fired){this.hurt(u,SB.arrows.unitDamage,'spell','spell',z.p,0xffdd9b);const d=Math.hypot(u.body.x-z.p.x,u.body.y-z.p.y)||1;const q={x:u.body.x+(u.body.x-z.p.x)/d*SB.arrows.knockback,y:u.body.y+(u.body.y-z.p.y)/d*SB.arrows.knockback};if(valid(q,this.buildings,q.y< L.river.y?'enemy':'ally'))u.body.setPosition(q.x,q.y);}
       }
       for(const b of this.buildings){
         if(b.hp<=0||b.side===z.side||Math.hypot(Math.max(0,Math.abs(b.x-z.p.x)-b.width/2),Math.max(0,Math.abs(b.y-z.p.y)-b.height/2))>z.r)continue;
-        if(z.spell==='fire'&&pulse)this.hurt(b,10,'spell');
-        if(!z.buildingHit.has(b)&&(z.spell==='lightning'||z.spell==='rocks'||(z.spell==='arrows'&&pulse&&!z.fired))){z.buildingHit.add(b);this.hurt(b,z.spell==='lightning'?b.maxHp*.15:z.spell==='rocks'?20:60,'spell');}
+        if(z.spell==='fire'&&pulse){if(this.hurt(b,SB.fire.buildingTickDamage,'spell',z.buildingHit.has(b)?'spellDot':'spell',z.p,0xff8545)>0)z.buildingHit.add(b);}
+        if(!z.buildingHit.has(b)&&(z.spell==='lightning'||z.spell==='rocks'||(z.spell==='arrows'&&pulse&&!z.fired))){z.buildingHit.add(b);this.hurt(b,z.spell==='lightning'?b.maxHp*SB.lightning.buildingHpFraction:z.spell==='rocks'?SB.rocks.buildingDamage:SB.arrows.buildingDamage,'spell','spell',z.p);}
       }
       if(z.spell==='arrows'&&pulse)z.fired=true;
     }
@@ -202,16 +209,16 @@ export class BattleScene extends Phaser.Scene {
   private formationLabels!: Record<Unit['side'], Phaser.GameObjects.Text>;
   private regenAt = 0;
   private buildingSlow = new Map<Building,number>();
-  private healUnit(u:Unit,n:number){const amount=Math.min(u.maxHp-u.hp,Math.round(n*(this.elapsed<(u.healBlockUntil??0)?.5:1)));if(u.hp>0&&amount>0){u.hp+=amount;this.floating(u,amount);}}
-  private nearby(u:Unit,side:Unit['side'],r:number){return this.units.filter(v=>v!==u&&v.hp>0&&v.side===side&&Math.hypot(v.body.x-u.body.x,v.body.y-u.body.y)<=r);}
-  private burn(u:Unit,n:number){const old=this.burns.get(u);this.burns.set(u,{amount:Math.max(old?.amount??0,Math.round(n)),next:old?.next??this.elapsed+1000,ticks:2});}
+  private healUnit(u:Unit,n:number,feedback:FeedbackKind='heal'){const amount=Math.min(u.maxHp-u.hp,Math.round(n*(this.elapsed<(u.healBlockUntil??0)?.5:1)));if(u.hp>0&&amount>0){u.hp+=amount;this.floating(u,amount,feedback);return amount;}return 0;}
+
+  private burn(u:Unit,n:number,ticks:number=EB.dotTicks,element:Element='fire'){if(u.hp<=0)return;const old=this.burns.get(u),next=mergeDamageOverTime(old,n,this.elapsed,ticks);if(!old||next.amount>old.amount||next!==old&&next.ticks>=old.ticks)u.dotVisual=element;this.burns.set(u,next);}
 
   private burns = new Map<Unit, {amount:number; next:number; ticks:number}>();
   private formation(side:Unit['side'], element:Element):boolean {
     return new Set(this.units.filter(u=>u.hp>0&&u.side===side&&u.element===element).map(u=>u.id)).size>=3;
   }
   private boostedInterval(u:Unit):number {
-    return u.interval/(u.id==='owl'&&u.element==='lightning'?1.25:1)/(u.id==='tiger'&&u.element==='lightning'?1.2:1)/(this.elapsed<(u.curseUntil??0)?.8:1)/(u.element==='lightning'&&this.formation(u.side,'lightning')?1.3:1);
+    return u.interval/evolutionAttackRate(u.id,u.element)/(this.elapsed<(u.curseUntil??0)?.8:1)/(u.element==='lightning'&&this.formation(u.side,'lightning')?1.3:1);
   }
   private updateFormations():void {
     const names:Record<Element,string>={fire:'화염진',water:'수류진',nature:'생명진',lightning:'뇌전진'};
@@ -225,13 +232,13 @@ export class BattleScene extends Phaser.Scene {
     this.formationHud.setFormations(elements.map(e=>new Set(this.units.filter(u=>u.hp>0&&u.side==='ally'&&u.element===e).map(u=>u.id)).size));
     for(const [u,b] of this.burns){
       if(u.hp<=0){this.burns.delete(u);continue;}
-      if(this.elapsed>=b.next){this.hurt(u,b.amount);b.next+=1000;if(--b.ticks<=0)this.burns.delete(u);}
+      if(this.elapsed>=b.next){this.hurt(u,b.amount,'normal','dot');b.next+=EB.dotInterval;if(--b.ticks<=0)this.burns.delete(u);}
     }
     if(this.elapsed>=this.regenAt){
       this.regenAt=this.elapsed+1000;
       for(const u of this.units)if(u.hp>0&&u.element==='nature'&&(this.formation(u.side,'nature')||u.id==='bear')){
-        const amount=Math.min(u.maxHp-u.hp,Math.round(u.maxHp*((this.formation(u.side,'nature')?.05:0)+(u.id==='bear'?.025:0))));
-        this.healUnit(u,amount);
+        const amount=Math.min(u.maxHp-u.hp,Math.round(u.maxHp*((this.formation(u.side,'nature')?.05:0)+(u.id==='bear'?EB.bear.regen:0))));
+        this.healUnit(u,amount,'regen');
       }
     }
   }
@@ -239,13 +246,15 @@ export class BattleScene extends Phaser.Scene {
   private element(id:string,side:Unit['side']):Element|undefined {const e=this.evolutions[side].get(id);return e&&this.elapsed>=e.readyAt?e.element:undefined;}
   private evolutionKills={ally:0,enemy:0};
   private evolutionSpent={ally:0,enemy:0};
-  private evolutionUnlocked(side:Unit['side']){const k=this.evolutionKills[side];const earned=k<3?0:k<7?1:2+Math.floor((k-7)/5);return earned>this.evolutionSpent[side];}
+  private evolutionUnlocked(side:Unit['side']){return earnedEvolutionChances(this.evolutionKills[side])>this.evolutionSpent[side];}
   private cost(c:typeof characters[number],_side:Unit['side']='ally'){return c.cost;}
   private hidden(u:Unit){return u.id==='cat'&&this.elapsed>=(u.revealUntil??0);}
   private strike(u:Unit,target:Unit|Building,amount:number){
     if(target.hp<=0||target.side===u.side||this.fogged(u.body)||this.fogged('body' in target?target.body:target))return;
     amount*= (this.elapsed<(u.weakenUntil??0)?.8:1)*(this.elapsed<(u.buffUntil??0)?1.15:1);
     if('body' in target){if((['rabbit','fox','deer'].includes(u.id))&&this.protectedBy(target,'fog'))return;if(roleCounters[u.id]?.includes(target.id))amount*=1.2;if(u.element&&target.element===advantage[u.element])amount*=1.1;if(u.element==='water'&&this.formation(u.side,'water'))target.deepSlowUntil=this.elapsed+1500;}
+    const streakBefore=u.lastTarget===target?(u.streak??0):0;
+    const firstBuildingHit=u.id==='boar'&&'refresh' in target&&!u.charged;
     if(u.id==='tiger'){
       u.streak=u.lastTarget===target?Math.min(3,(u.streak??0)+1):0;
       u.lastTarget=target;amount*=1+u.streak*.1;
@@ -254,26 +263,15 @@ export class BattleScene extends Phaser.Scene {
     if('body' in target&&target.id==='bear'&&(u.body.y-target.body.y)*(target.side==='ally'?-1:1)>0){amount*=.7;target.guardUntil=this.elapsed+220;}
     const before=target.hp;
     if('body' in target&&this.elapsed<(target.armorUntil??0))amount*=1.15;
-    this.hurt(target,Math.round(amount));
+    const feedback=attackFeedback(u.id,!!u.ambush,firstBuildingHit,streakBefore,u.streak??0);
+    this.hurt(target,Math.round(amount),'normal',feedback,u.body,u.element?elementInfo[u.element].color:undefined);
     const dealt=before-target.hp;
-    if(dealt>0&&u.element){
-      const e=u.element, now=this.elapsed;
-      if(u.id==='boar'&&'refresh' in target){if(e==='water')this.buildingSlow.set(target,now+3000);if(e==='fire')for(const v of this.units)if(v.side!==u.side&&v.hp>0&&Math.hypot(v.body.x-target.x,v.body.y-target.y)<65)this.hurt(v,dealt*.2);}
-      if((u.id==='cat'||u.id==='tiger')&&e==='nature')this.healUnit(u,dealt*.2);
-      if('body' in target){
-        if(target.id==='bear'&&target.hp>0&&now>=(target.skillReady??0)){if(target.element==='fire'){this.hurt(u,dealt*.2);target.skillReady=now+1500;}if(target.element==='lightning'){u.stunUntil=now+500;target.skillReady=now+3000;}}
-        if(u.id==='tiger'){if(e==='fire')this.burn(target,dealt*.2);if(e==='water')target.armorUntil=now+2500;}
-        if(u.id==='rabbit'){if(e==='fire'||e==='nature')this.burn(target,dealt*(e==='fire'?.2:.15));if(e==='water'&&now>=(u.skillReady??0)){target.rootUntil=now+700;u.skillReady=now+2500;}if(e==='lightning'){const v=this.nearby(target,target.side,65)[0];if(v)this.hurt(v,dealt*.4);}}
-        if(u.id==='fox'){if(e==='fire'){this.burn(target,dealt*.2);for(const v of this.nearby(target,target.side,45))this.burn(v,dealt*.1);}if(e==='water')for(const v of [target,...this.nearby(target,target.side,45)])v.deepSlowUntil=now+2000;if(e==='nature'&&now>=(u.skillReady??0)){target.rootUntil=now+1000;u.skillReady=now+3000;}if(e==='lightning'){const v=this.nearby(target,target.side,85)[0];if(v)this.hurt(v,dealt*.4);}}
-        if(u.id==='cat'&&u.ambush&&e==='fire')for(const v of this.nearby(target,target.side,45))this.hurt(v,dealt*.4);
-        if(u.id==='deer'){if(e==='fire')target.weakenUntil=now+2000;if(e==='water')target.deepSlowUntil=now+2000;if(e==='nature')target.healBlockUntil=now+3000;if(e==='lightning')for(const v of this.nearby(target,target.side,55))v.curseUntil=now+2000;}
-      }
-    }
+    applyEvolutionHit<Unit,Building>(u,target,dealt,{now:this.elapsed,units:this.units,hurt:(v,n,source)=>this.hurt(v,n,'normal','special',source?.body,source?.element?elementInfo[source.element].color:undefined),cue:(v,e)=>this.playImpact(v,'status',undefined,elementInfo[e].color),heal:(v,n)=>this.healUnit(v,n),dot:(v,n,ticks,e)=>this.burn(v,n,ticks,e),slowBuilding:(b,until)=>this.buildingSlow.set(b,Math.max(this.buildingSlow.get(b)??0,until))});
     u.ambush=false;
     if('body' in target&&target.hp>0&&u.id==='rabbit')target.slowUntil=Math.max(target.slowUntil,this.elapsed+2000);
     if('body' in target&&target.hp>0&&u.id==='deer'){target.curseUntil=this.elapsed+2000;}
     if('body' in target&&target.hp>0&&u.element==='fire'&&this.formation(u.side,'fire')){
-      const old=this.burns.get(target);this.burns.set(target,{amount:Math.max(old?.amount??0,Math.round(amount*.2)),next:old?.next??this.elapsed+1000,ticks:2});
+      this.burn(target,amount*.2);
     }
   }
   private elapsed = 0;
@@ -287,8 +285,8 @@ export class BattleScene extends Phaser.Scene {
   private buildings: ReturnType<typeof createBattleMap> = [];
   constructor() { super('BattleScene'); }
   preload():void {if(!this.textures.exists("march-card"))this.load.image("march-card",marchCard);if(!this.textures.exists("wall-card"))this.load.image("wall-card",wallCard);if(!this.textures.exists("arrows-card"))this.load.image("arrows-card",arrowsCard);if(!this.textures.exists("lightning-card"))this.load.image("lightning-card",lightningCard);if(!this.textures.exists("rocks-card"))this.load.image("rocks-card",rocksCard);if(!this.textures.exists("heal-card"))this.load.image("heal-card",healCard);if(!this.textures.exists("fog-card"))this.load.image("fog-card",fogCard);if(!this.textures.exists("fire-card"))this.load.image("fire-card",fireCard);if(!this.textures.exists("deer-walk"))this.load.spritesheet("deer-walk",deerWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("deer-attack"))this.load.spritesheet("deer-attack",deerAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("deer-idle"))this.load.spritesheet("deer-idle",deerIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("deer-hit"))this.load.spritesheet("deer-hit",deerHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("boar-walk"))this.load.spritesheet("boar-walk",boarWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("boar-hit"))this.load.spritesheet("boar-hit",boarHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("boar-attack"))this.load.spritesheet("boar-attack",boarAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("boar-idle"))this.load.spritesheet("boar-idle",boarIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("owl-walk"))this.load.spritesheet("owl-walk",owlWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("owl-attack"))this.load.spritesheet("owl-attack",owlAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("owl-hit"))this.load.spritesheet("owl-hit",owlHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("owl-idle"))this.load.spritesheet("owl-idle",owlIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("cat-walk"))this.load.spritesheet("cat-walk",catWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("cat-attack"))this.load.spritesheet("cat-attack",catAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("cat-hit"))this.load.spritesheet("cat-hit",catHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("cat-idle"))this.load.spritesheet("cat-idle",catIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("rabbit-walk"))this.load.spritesheet("rabbit-walk",rabbitWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("rabbit-attack"))this.load.spritesheet("rabbit-attack",rabbitAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("rabbit-hit"))this.load.spritesheet("rabbit-hit",rabbitHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("rabbit-idle"))this.load.spritesheet("rabbit-idle",rabbitIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("fox-walk"))this.load.spritesheet("fox-walk",foxWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("fox-idle"))this.load.spritesheet("fox-idle",foxIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("fox-attack"))this.load.spritesheet("fox-attack",foxAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("fox-hit"))this.load.spritesheet("fox-hit",foxHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("tiger-walk"))this.load.spritesheet("tiger-walk",tigerWalk,{frameWidth:256,frameHeight:256});if(!this.textures.exists("tiger-attack"))this.load.spritesheet("tiger-attack",tigerAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("tiger-hit"))this.load.spritesheet("tiger-hit",tigerHit,{frameWidth:256,frameHeight:256});if(!this.textures.exists("tiger-idle"))this.load.spritesheet("tiger-idle",tigerIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("bear-idle"))this.load.spritesheet("bear-idle",bearIdle,{frameWidth:256,frameHeight:256});if(!this.textures.exists("bear-guard"))this.load.spritesheet("bear-guard",bearGuard,{frameWidth:256,frameHeight:256});if(!this.textures.exists("bear-attack"))this.load.spritesheet("bear-attack",bearAttack,{frameWidth:256,frameHeight:256});if(!this.textures.exists("bear-hit"))this.load.spritesheet("bear-hit",bearHit,{frameWidth:256,frameHeight:256});loadCardPortraits(this);if(!this.textures.exists("ally-tower-empty"))this.load.image("ally-tower-empty",archAsset00);if(!this.textures.exists("ally-tower-archer"))this.load.image("ally-tower-archer",archAsset01);if(!this.textures.exists("ally-tower-right-empty"))this.load.image("ally-tower-right-empty",archAsset10);if(!this.textures.exists("ally-tower-right-archer"))this.load.image("ally-tower-right-archer",archAsset11);if(!this.textures.exists("enemy-tower-empty"))this.load.image("enemy-tower-empty",archAsset20);if(!this.textures.exists("enemy-tower-archer"))this.load.image("enemy-tower-archer",archAsset21);if(!this.textures.exists("enemy-tower-right-empty"))this.load.image("enemy-tower-right-empty",archAsset30);if(!this.textures.exists("enemy-tower-right-archer"))this.load.image("enemy-tower-right-archer",archAsset31);if(!this.textures.exists("enemy-tower-right"))this.load.image("enemy-tower-right",enemyTowerRight);if(!this.textures.exists("ally-tower-right"))this.load.image("ally-tower-right",allyTowerRight);if(!this.textures.exists("enemy-palace"))this.load.image("enemy-palace",building0);if(!this.textures.exists("ally-palace"))this.load.image("ally-palace",building1);if(!this.textures.exists("enemy-tower"))this.load.image("enemy-tower",building2);if(!this.textures.exists("ally-tower"))this.load.image("ally-tower",building3);if(!this.textures.exists("palace-field"))this.load.image("palace-field",palaceField);if(!this.textures.exists("bear-portrait"))this.load.image("bear-portrait",bearPortrait);if(!this.textures.exists("bear-walk"))this.load.spritesheet("bear-walk",bearWalk,{frameWidth:256,frameHeight:256});}
-  create(data?: {spells?:Spell[];deck?:number[];level?:number;tutorial?:boolean}): void {
-    this.audio=new BattleAudio();this.activeFormations.clear();
+  create(data?: {spells?:Spell[];deck?:number[];level?:number;tutorial?:boolean;tutorialBattle?:boolean;campaign?:Checkpoint}): void {
+    this.audio=new BattleAudio();this.feedbackMode=readFeedbackMode();this.impact=new CombatImpact(this);this.activeFormations.clear();
     const unlock=()=>this.audio.unlock();this.input.on('pointerdown',unlock);
     const hudButton=(x:number,symbol:string,action:()=>void)=>{
       const bg=this.add.rectangle(x,25,34,34,0x101c2c,.6).setDepth(19).setInteractive({useHandCursor:true});
@@ -303,12 +301,15 @@ export class BattleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>document.removeEventListener('fullscreenchange',syncFull));
     const resumeAudio=()=>this.audio.resumeMusic();this.events.on('resume',resumeAudio);
 
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>{this.input.off('pointerdown',unlock);this.events.off('resume',resumeAudio);this.audio.dispose();});
-    const level=Math.max(1,Math.min(5,data?.level??3));
-    const tutorial=!!data?.tutorial;this.practice=tutorial;this.matchStart=0;
-    let lesson=0, summons=0, casts=0, kills=0;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>{this.input.off('pointerdown',unlock);this.events.off('resume',resumeAudio);this.impact.clear();this.audio.dispose();});
+    const campaign=data?.tutorial?undefined:data?.campaign;
+    const level=campaign?stageLevel(campaign.stage):normalizeDifficulty(data?.level);
+    const policy=difficultyProfile(level);
+    const tutorial=!!data?.tutorial;const finalTraining=tutorial&&!!data?.tutorialBattle;this.practice=tutorial&&!finalTraining;this.matchStart=0;
+    let lesson:TutorialLesson=finalTraining?6:0, summons=0, casts=0, kills=0, recharged=0;
+    let trainingElement:Element|undefined;
     const chosenSpells=Object.keys(spells) as Spell[];
-    const deck=data?.deck?.length===8?data.deck:[0,1,2,8,3,4,5,11];
+    const deck=!tutorial&&data?.deck&&validDeck(data.deck)?data.deck:[0,1,2,8,3,4,5,11];
     const enemyCards=Phaser.Utils.Array.Shuffle([...Phaser.Utils.Array.Shuffle(Array.from({length:8},(_,i)=>i)).slice(0,6),...Phaser.Utils.Array.Shuffle(Array.from({length:8},(_,i)=>i+8)).slice(0,2)]);
     const enemySpells=chosenSpells.filter((_,i)=>enemyCards.includes(i+8));
     const enemyDeck=characters.filter((_,i)=>enemyCards.includes(i));
@@ -325,22 +326,25 @@ export class BattleScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(battleTheme.background);
     this.buildings = createBattleMap(this);
     const hud = createBattleHud(this);this.formationHud=hud;
+    if(campaign)this.add.text(270,25,stageLabel(campaign.stage),{fontFamily:battleTheme.font,fontSize:'18px',fontStyle:'bold',color:'#f6d477',backgroundColor:'#142421',padding:{x:7,y:3}}).setOrigin(.5).setDepth(18);
     this.formationLabels={ally:this.add.text(L.width/2,bank+18,'',{fontSize:'15px',color:'#ffe49a',stroke:'#17282d',strokeThickness:3}).setOrigin(.5).setDepth(7).setVisible(false),enemy:this.add.text(L.width/2,L.river.y-18,'',{fontSize:'15px',color:'#ffe49a',stroke:'#17282d',strokeThickness:3}).setOrigin(.5).setDepth(7).setVisible(false)};
     const ghost = this.add.graphics().setDepth(8).setVisible(false);
     let modal:Phaser.GameObjects.Container|undefined;
     let choiceTimer:Phaser.Time.TimerEvent|undefined;
     const closeModal=()=>{choiceTimer?.remove();choiceTimer=undefined;modal?.destroy();modal=undefined;tray.setLocked(false);};
     const openEvolution=(index:number)=>{
-      aiming=false;const c=characters[index];if(this.ended||modal||!this.evolutionUnlocked('ally')||coins<3||this.evolutions.ally.has(c.id))return;
-      coins-=3;this.evolutionSpent.ally++;sync();tray.setLocked(true);ghost.setVisible(false);
+      const c=characters[index];if(!c||this.ended||modal||(tutorial&&lesson<4)||!this.evolutionUnlocked('ally')||coins<evolutionCost||this.evolutions.ally.has(c.id))return;
+      aiming=false;coins-=evolutionCost;this.evolutionSpent.ally++;sync();tray.setLocked(true);ghost.setVisible(false);
       modal=this.add.container(L.width/2,L.height/2).setDepth(30);blurBehindModal(this,()=>modal?[modal]:[],modal);
       modal.add(this.add.rectangle(0,0,L.width,L.height,0x101f25,.62).setInteractive());
       modal.add(this.add.rectangle(0,0,L.width*.6,310,0x263b36).setStrokeStyle(2,0xd7bb72));
       const title=this.add.text(0,-130,`${c.name} ${c.job} 전직`,{fontFamily:battleTheme.font,fontSize:'22px',color:'#ffffff'}).setOrigin(.5);modal.add(title);
       const timer=this.add.text(0,-99,'5초',{fontSize:'18px',color:'#f3ce55'}).setOrigin(.5);modal.add(timer);modal.add(this.add.text(0,143,'공통 공격력·체력 +20%',{fontSize:'13px',color:'#f3ce55'}).setOrigin(.5));
-      const choose=(element:Element)=>{if(!modal||this.ended)return;this.evolutions.ally.set(c.id,{element,readyAt:this.elapsed+2000});this.audio.play('evolution');tray.setEvolution(index,element,2);closeModal();sync();};
-      elements.forEach((e,i)=>{const info=elementInfo[e],x=(i%2?1:-1)*75,y=-37+Math.floor(i/2)*103;const rect=this.add.rectangle(x,y,140,91,0x344b43).setStrokeStyle(2,info.color).setInteractive({useHandCursor:true});modal!.add(rect);modal!.add(this.add.text(x,y-14,info.name,{fontSize:'23px',color:'#'+info.color.toString(16)}).setOrigin(.5));modal!.add(this.add.text(x,y+17,evolutionSkills[c.id]?.[e]??info.desc,{fontSize:'13px',color:'#ffffff'}).setOrigin(.5));rect.on('pointerdown',()=>choose(e));});
-      let remaining=5;choiceTimer=this.time.addEvent({delay:1000,repeat:4,callback:()=>{remaining--;timer.setText(`${remaining}초`);if(!remaining)choose(randomElement());}});
+      const coached=tutorial&&lesson===5?trainingElement:undefined;
+      if(coached)title.setText('진법 연습 · 같은 속성 선택');
+      const choose=(element:Element)=>{if(!modal||this.ended||(coached&&element!==coached))return;if(tutorial&&lesson===4)trainingElement=element;this.evolutions.ally.set(c.id,{element,readyAt:this.elapsed+2000});this.audio.play('evolution');tray.setEvolution(index,element,2);closeModal();sync();};
+      elements.forEach((e,i)=>{const info=elementInfo[e],x=(i%2?1:-1)*75,y=-37+Math.floor(i/2)*103;const rect=this.add.rectangle(x,y,140,91,0x344b43).setStrokeStyle(2,info.color).setInteractive({useHandCursor:true});modal!.add(rect);modal!.add(this.add.text(x,y-14,info.name,{fontSize:'23px',color:'#'+info.color.toString(16)}).setOrigin(.5));modal!.add(this.add.text(x,y+17,evolutionSkills[c.id]?.[e]??info.desc,{fontSize:'13px',color:'#ffffff'}).setOrigin(.5));if(coached&&e!==coached){rect.disableInteractive();rect.setAlpha(.35);}else rect.on('pointerdown',()=>choose(e));});
+      let remaining=5;choiceTimer=this.time.addEvent({delay:1000,repeat:4,callback:()=>{remaining--;timer.setText(`${remaining}초`);if(!remaining)choose(coached??randomElement());}});
     };
     const touchDebug=new URLSearchParams(window.location.search).get('touchdebug')==='1';
     const debugLabel=touchDebug?this.add.text(8,90,'TOUCH DEBUG',{fontSize:'13px',color:'#ffffff',backgroundColor:'#15202a',wordWrap:{width:510}}).setDepth(50):undefined;
@@ -371,120 +375,150 @@ export class BattleScene extends Phaser.Scene {
       cancel: ()=>ghost.setVisible(false),
       evolve:openEvolution,
       spell:(i,p)=>{spell=chosenSpells[i];if(p){if(inField(p))cast(p);return;}if(targeted(spell))aiming=true;else cast({x:L.width/2,y:bank+65});},
-      spellPreview:(i,p)=>{ghost.clear().setVisible(true).setPosition(p.x,p.y);ghost.lineStyle(2,inField(p)?0xffd76a:0xff7777).strokeCircle(0,0,chosenSpells[i]==='fire'?115:chosenSpells[i]==='lightning'?45:chosenSpells[i]==='arrows'?95:chosenSpells[i]==='rocks'?70:chosenSpells[i]==='wall'?38:85);},
+      spellPreview:(i,p)=>{ghost.clear().setVisible(true).setPosition(p.x,p.y);ghost.lineStyle(2,inField(p)?0xffd76a:0xff7777).strokeCircle(0,0,spellRadius[chosenSpells[i]]);},
     },[...deck],chosenSpells.map(id=>({...spells[id],icon:id})));
     tray.reveal();
-    let coins = tutorial?10:5, enemyCoins = 5;
+    let coins = this.practice?10:5, enemyCoins = 5;
     const inField=(p:Point)=>p.x>=L.field.x&&p.x<=L.field.x+L.field.width&&p.y>=L.field.y&&p.y<=bottom;
     const sync = () => { hud.setCoins(coins); tray.setCoins(coins); };
-    const cast=(p:Point)=>{if(this.ended||modal||coins<spells[spell].cost)return;coins-=spells[spell].cost;aiming=false;tray.rotate(8+chosenSpells.indexOf(spell));this.castSpell(spell,'ally',p);casts++;sync();};
+    const cast=(p:Point)=>{if(this.ended||modal||coins<spells[spell].cost)return;coins-=spells[spell].cost;aiming=false;tray.rotate(8+chosenSpells.indexOf(spell));this.castSpell(spell,'ally',p);if(!tutorial||lesson===3)casts++;sync();};
     const updateSpell=()=>{if(tray.selectedSpell<0)aiming=false;};
     this.events.on('update',updateSpell);
     this.refund = (u) => {if(u.side==='ally')coins=Math.min(10,coins+1);else enemyCoins=Math.min(10,enemyCoins+1);sync();};
     this.reward = (u) => { const cost = u.cost; this.evolutionKills[u.side==='enemy'?'ally':'enemy']++; if(u.side==='enemy') {kills++; coins=Math.min(10,coins+cost*0.2);} else enemyCoins=Math.min(10,enemyCoins+cost*0.2); sync(); };
     const zone = this.add.graphics().setDepth(1).setVisible(false);
     zone.fillStyle(0xc92b32,.23).fillRect(L.field.x,L.field.y,L.field.width,bank+radius-L.field.y);
-    const refreshZone = () => {tray.setEvolutionUnlocked(!this.ended&&this.evolutionUnlocked('ally'));zone.setVisible(!this.ended&&!modal&&!!tray.selection&&tray.selectedSpell<0);if(!this.ended)characters.forEach((c,i)=>{const e=this.evolutions.ally.get(c.id);if(e)tray.setEvolution(i,e.element,Math.max(0,Math.ceil((e.readyAt-this.elapsed)/1000)));});};
+    const refreshZone = () => {tray.setEvolutionUnlocked(!this.ended&&(!tutorial||lesson>=4)&&this.evolutionUnlocked('ally'));zone.setVisible(!this.ended&&!modal&&!!tray.selection&&tray.selectedSpell<0);if(!this.ended)characters.forEach((c,i)=>{const e=this.evolutions.ally.get(c.id);if(e)tray.setEvolution(i,e.element,Math.max(0,Math.ceil((e.readyAt-this.elapsed)/1000)));});};
     this.events.on('update', refreshZone);
-    const recharge = this.time.addEvent({ delay: 50, loop: true, callback: () => { if(this.ended)return; enemyCoins = Math.min(10, enemyCoins + 50/(this.elapsed-this.matchStart>=120000&&!this.practice?1000:2500)); if (coins < 10) { coins = Math.min(10, coins + 50/(this.elapsed-this.matchStart>=120000&&!this.practice?1000:2500)); sync(); } } });
+    const recharge = this.time.addEvent({ delay: 50, loop: true, callback: () => { if(this.ended)return; enemyCoins = Math.min(10, enemyCoins + 50/(this.elapsed-this.matchStart>=120000&&!this.practice?1000:2500)); if (coins < 10) { const before=coins;coins = Math.min(10, coins + 50/(this.practice&&lesson>=2?tutorialRules.coachedRechargeMs:this.elapsed-this.matchStart>=120000&&!this.practice?1000:2500));if(tutorial&&lesson===1)recharged+=coins-before;sync(); } } });
     sync();
-    const ai = this.time.addEvent({delay: [3000,2400,1800,1400,1100][level-1], loop:true, callback:()=>{
+    const ai = this.time.addEvent({delay: campaign?stageDecisionMs(campaign.stage):comDecisionMs[level-1], loop:true, callback:()=>{
       if (this.ended || (tutorial&&lesson<6)) return;
       if (!this.buildings.some(b=>b.side==='enemy'&&b.kind==='palace'&&b.hp>0) || !this.buildings.some(b=>b.side==='ally'&&b.kind==='palace'&&b.hp>0)) return;
-      const threats = this.units.filter(u=>u.side==='ally'&&u.hp>0&&u.body.y<bank+100).sort((a,b)=>a.body.y-b.body.y);
-      const threat=threats[0];
+      const snapshot=(u:Unit)=>({id:u.id,x:u.body.x,y:u.body.y,hp:u.hp,maxHp:u.maxHp,cost:u.cost,evolved:!!u.element,element:u.element,shield:u.shield??0,damageFactor:this.protectedBy(u,'march')?SB.march.damageFactor:1,healingFactor:this.elapsed<(u.healBlockUntil??0)?.5:1});
       const own=this.units.filter(u=>u.side==='enemy'&&u.hp>0);
-      for(const enemySpell of (level>=1?enemySpells.filter(s=>enemyCards.slice(0,4).includes(8+chosenSpells.indexOf(s))):[])){if(enemyCoins>=spells[enemySpell].cost){
-        const target=threats.find(u=>threats.filter(v=>Math.hypot(v.body.x-u.body.x,v.body.y-u.body.y)<=85).length>=2);
-        const injured=own.filter(u=>u.maxHp-u.hp>=100).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
-        const aim=['fog','march','wall'].includes(enemySpell)?own[0]:enemySpell==='heal'?injured:enemySpell==='lightning'?threat:target;
-        if(targeted(enemySpell)?!!aim:own.length>=2&&(enemySpell==='march'||!!threat)){
-          this.castSpell(enemySpell,'enemy',aim?{x:aim.body.x,y:aim.body.y}:{x:L.width/2,y:L.river.y-65});enemyCoins-=spells[enemySpell].cost;rotateEnemy(8+chosenSpells.indexOf(enemySpell));return;
-        }
-      }
-      }
-      const lanes=[...L.river.bridgeXs];
-      const x=threat&&level>=2?lanes.reduce((a,b)=>Math.abs(a-threat.body.x)<=Math.abs(b-threat.body.x)?a:b):lanes[Math.floor(Math.random()*lanes.length)];
-      const supportAvailable=this.units.some(u=>u.side==='enemy'&&u.hp>0&&u.id!=='owl');
-      const eligible=enemyDeck.filter(c=>enemyCards.slice(0,4).includes(characters.indexOf(c))&&(c.id!=='owl'||supportAvailable));
-      const ready=eligible.filter(c=>this.element(c.id,'enemy'));
+      const field={own:own.map(snapshot),foes:this.units.filter(u=>u.side==='ally'&&u.hp>0&&!this.hidden(u)).map(snapshot),
+        lanes:L.river.bridgeXs,river:L.river.y,bank,
+        towers:L.buildings.ally.towers.map(t=>this.buildings.some(b=>b.side==='ally'&&b.kind==='tower'&&b.x===t.x&&b.hp>0))};
+      const urgent=laneSituation(field).some(l=>l.need>1&&l.threats.some(u=>u.y<L.river.y-30));
+      const eligible=enemyDeck.filter(c=>enemyCards.slice(0,4).includes(characters.indexOf(c))&&(c.id!=='owl'||own.some(u=>u.id!=='owl')));
+      const ready=eligible.filter(c=>this.element(c.id,'enemy')&&(!policy.formationPlanning||!own.some(u=>u.id===c.id&&u.element)));
       const preparing=Array.from(this.evolutions.enemy.values()).some(e=>e.readyAt>this.elapsed);
       const options=eligible.filter(c=>!this.evolutions.enemy.has(c.id));
       // Prioritize the first evolution; reserve coins instead of spending them before reaching three.
-      if(this.evolutionUnlocked('enemy')&&!preparing&&options.length&&(!ready.length||enemyCoins>=7)){
-        if(enemyCoins<3)return;
-        const c=options[Math.floor(Math.random()*options.length)];
-        const chosen=Array.from(this.evolutions.enemy.values()).map(e=>e.element);
-        const counts=elements.map(e=>({element:e,count:chosen.filter(v=>v===e).length}));
-        const partial=counts.filter(e=>e.count>0&&e.count<3).sort((a,b)=>b.count-a.count)[0];
-        const unused=counts.filter(e=>e.count===0);
-        const element=level===5?(partial?.element??unused[Math.floor(Math.random()*unused.length)]?.element??randomElement()):randomElement();
-        this.evolutions.enemy.set(c.id,{element,readyAt:this.elapsed+2000});
-        this.evolutionSpent.enemy++;enemyCoins-=3;return;
+      if(!urgent&&this.evolutionUnlocked('enemy')&&!preparing&&options.length&&(!this.evolutions.enemy.size||policy.elementPlanning||enemyCoins>=7)){
+        if(enemyCoins<evolutionCost)return;
+        const choice=pickEvolution(field,options.map(c=>c.id),this.evolutions.enemy,level);
+        if(!choice)return;
+        this.evolutions.enemy.set(choice.id,{element:choice.element,readyAt:this.elapsed+2000});
+        this.evolutionSpent.enemy++;enemyCoins-=evolutionCost;return;
       }
-      const evolvedAffordable=ready.filter(c=>this.cost(c,'enemy')<=enemyCoins);
-      // Save enough to deploy an evolved unit rather than repeatedly buying cheaper base units.
-      if(ready.length&&!evolvedAffordable.length)return;
-      const affordable=evolvedAffordable.length?evolvedAffordable:eligible.filter(c=>this.cost(c,'enemy')<=enemyCoins);
-      if(!affordable.length)return;
-      const counter=threat&&level>=3?affordable.filter(c=>roleCounters[c.id]?.includes(threat.id)):[];
-      const preferred=counter.length?counter:threat&&level>=2?affordable.filter(c=>c.id==='bear'||c.id==='tiger'||c.id==='rabbit'):affordable;
-      const missing=evolvedAffordable.filter(c=>!this.units.some(u=>u.side==='enemy'&&u.hp>0&&u.id===c.id&&u.element));
-      const choices=level===5&&missing.length?missing:preferred.length?preferred:affordable;
-      const c=choices[Math.floor(Math.random()*choices.length)];
-      const candidates=[x,x-34,x+34,x-68,x+68].flatMap(px=>[65,99,133].map(offset=>({x:px,y:L.river.y-offset})));
-      const p=candidates.find(p=>valid(p,this.buildings,'enemy')&&inSpawnZone(p,'enemy')&&this.units.every(u=>u.hp<=0||Math.hypot(u.body.x-p.x,u.body.y-p.y)>=32));
-      if(!p)return;
-      if(this.spawn(c,p,'enemy')){enemyCoins-=this.cost(c,'enemy');rotateEnemy(characters.indexOf(c));}
-    }});
-    const dim=this.add.graphics().setDepth(16).setVisible(false);
-    const guide=this.add.text(270,132,'',{fontFamily:battleTheme.font,fontSize:'25px',fontStyle:'bold',color:'#ffffff',backgroundColor:'#142421',padding:{x:18,y:14},align:'center',lineSpacing:9,wordWrap:{width:450}}).setOrigin(.5,0).setDepth(18).setVisible(tutorial);
-    const exit=this.add.text(12,8,'나가기',{fontFamily:battleTheme.font,fontSize:'20px',color:'#ffffff',backgroundColor:'#263b36',padding:{x:8,y:5}}).setDepth(19).setVisible(tutorial);
-    if(tutorial)exit.setInteractive({useHandCursor:true}).on('pointerup',()=>this.scene.start('StartScene'));
-    let practiceSpawned=false;
-    const tutorialUpdate=()=>{
-      if(!tutorial||this.ended)return;
-      const instructions=['캐릭터 소환\n카드를 선택하세요.','엽전 충전\n캐릭터를 한 번 더 소환하세요.','자동 전투\n연습 상대를 처치하세요.','병법 사용\n화공 버튼을 선택하세요.','전직\n적 3마리를 처치하고 빛나는 카드를 선택하세요.','진법\n같은 속성의 전직 캐릭터 3종을 동시에 소환하세요.','실전 전투\n적 궁궐을 파괴하세요!'];
-      if(lesson===0&&summons>=1)lesson++;
-      if(lesson===1&&summons>=2)lesson++;
-      if(lesson===2&&!practiceSpawned){practiceSpawned=true;const p={x:L.river.bridgeXs[0],y:L.river.y-65};this.spawn(characters[2],p,'enemy');}
-      if(lesson===2&&kills>0){lesson++;casts=0;}
-      if(lesson===3&&casts>0)lesson++;
-      if((lesson===4||lesson===5)&&this.evolutions.ally.size<3&&!this.evolutionUnlocked('ally')&&!this.units.some(u=>u.side==='enemy'&&u.hp>0)){this.spawn(characters[2],{x:L.river.bridgeXs[0],y:L.river.y-65},'enemy');}
-      if(lesson===4&&this.evolutions.ally.size>0)lesson++;
-      if(lesson===5&&elements.some(e=>this.formation('ally',e))){lesson++;this.practice=false;this.matchStart=this.elapsed;}
-      if(lesson<6){coins=10;sync();for(const b of this.buildings)if(b.hp>0){b.hp=b.maxHp;b.refresh();}}
-      dim.clear();
-      // Visual overlay only: do not intercept card gestures or battlefield input.
-      const selecting=!!tray.selection;
-      const spellSelected=tray.selectedSpell>=0;
-      let message=instructions[lesson];
-      let focus:{x:number;y:number;w:number;h:number}|undefined;
-      if(!modal){
-        if(lesson<=1){
-          focus=selecting?{x:L.field.x,y:bank,w:L.field.width,h:allySpawnEnd-bank}:{x:L.cards.x-4,y:L.cards.y-4,w:L.cards.width+8,h:L.cards.height+8};
-          if(selecting)message='캐릭터 소환\n밝은 아군 땅을 터치하세요.';
-        }else if(lesson===3){
-          focus=spellSelected?{x:L.field.x,y:L.field.y,w:L.field.width,h:L.field.height}:{x:L.cards.x-4,y:L.cards.y-4,w:L.cards.width+8,h:L.cards.height+8};
-          if(spellSelected)message='병법 사용\n전장에서 사용할 위치를 터치하세요.';
-        }else if(lesson===4&&this.evolutionUnlocked('ally')){
-          focus={x:L.cards.x-4,y:L.cards.y-4,w:L.cards.width+8,h:L.cards.height+8};
+      const affordable=eligible.filter(c=>this.cost(c,'enemy')<=enemyCoins);
+      const availableSpells=enemySpells.filter(s=>enemyCards.slice(0,4).includes(8+chosenSpells.indexOf(s))&&enemyCoins>=spells[s].cost);
+      const plan=pickSpell(field,availableSpells,level,this.zones.filter(z=>z.side==='enemy'&&z.end>this.elapsed).map(z=>z.spell));
+      // 전직 장수가 대기 중이면 첫 소환을 우선하되, 위급한 방어 병법은 허용한다.
+      const evolvedReady=ready.some(c=>affordable.includes(c)&&c.id!=='owl');
+      if(!urgent&&ready.some(c=>c.id!=='owl')&&!evolvedReady)return;
+      if(plan&&(!evolvedReady||urgent&&['lightning','rocks','arrows','fire'].includes(plan.spell))){
+        this.castSpell(plan.spell,'enemy',plan.p);enemyCoins-=spells[plan.spell].cost;
+        rotateEnemy(8+chosenSpells.indexOf(plan.spell));return;
+      }
+      const deployable=!urgent&&evolvedReady?eligible.filter(c=>ready.includes(c)):eligible;
+      const ordered=pickDeployment(field,deployable.map(c=>({id:c.id,cost:this.cost(c,'enemy'),evolved:!!this.element(c.id,'enemy'),element:this.element(c.id,'enemy'),available:affordable.includes(c)})),level);
+      // 막힌 다리/소환 위치에서는 다음 후보를 시도한다. 성공한 경우에만 엽전 차감 및 카드 회전.
+      for(const choice of ordered){
+        const c=eligible.find(c=>c.id===choice.id)!;
+        const ys=choice.anchor===undefined?[65,99,133].map(offset=>L.river.y-offset):[choice.anchor,choice.anchor-34,choice.anchor+34];
+        const candidates=[choice.x,choice.x-34,choice.x+34,choice.x-68,choice.x+68].flatMap(px=>ys.map(y=>({x:px,y})));
+        for(const p of candidates){
+          if(!valid(p,this.buildings,'enemy')||!inSpawnZone(p,'enemy')||this.units.some(u=>u.hp>0&&Math.hypot(u.body.x-p.x,u.body.y-p.y)<32))continue;
+          if(this.spawn(c,p,'enemy')){enemyCoins-=this.cost(c,'enemy');rotateEnemy(characters.indexOf(c));return;}
         }
       }
-      dim.setVisible(!!focus);
-      if(focus){const {x,y,w,h}=focus;dim.fillStyle(0x000000,.74);dim.fillRect(0,0,L.width,y);dim.fillRect(0,y,x,h);dim.fillRect(x+w,y,L.width-x-w,h);dim.fillRect(0,y+h,L.width,L.height-y-h);dim.lineStyle(3,0xffdb70,.8+.2*Math.sin(this.elapsed/180)).strokeRect(x,y,w,h);}
-      guide.setVisible(!modal).setText(`${lesson+1}/7  ${message}`);
-      guide.setY(focus&&focus.y<300?L.cards.y-guide.height-8:focus&&focus.y<700?Math.max(115,focus.y-guide.height-12):132);
-      if(focus&&focus.y<300)guide.setY(L.cards.y+2);
-
+    }});
+    const dim=this.add.graphics().setDepth(24).setVisible(false);
+    const guideBox=this.add.graphics().setDepth(25).setVisible(false);
+    const guide=this.add.text(L.width/2,L.height*.3,'',{fontFamily:battleTheme.font,fontSize:'19px',fontStyle:'bold',color:'#ffffff',padding:{x:20,y:16},align:'center',lineSpacing:11,wordWrap:{width:L.width-80}}).setOrigin(.5,0).setDepth(26).setVisible(false);
+    // Navy/gold exit control, matching the 34px battle HUD controls.
+    const exit=this.add.container(29,25).setDepth(27);
+    const exitArt=this.add.graphics();
+    const drawExit=(pressed=false)=>{
+      exitArt.clear().fillStyle(pressed?0x243e54:0x172b3d,.95).fillRoundedRect(-17,-17,34,34,5);
+      exitArt.lineStyle(1,0xbda16a,1).strokeRoundedRect(-16.5,-16.5,33,33,5);
+      exitArt.lineStyle(2,0xe4d5b6,1);
+      exitArt.beginPath().moveTo(1,-9).lineTo(10,-9).lineTo(10,9).lineTo(1,9).strokePath();
+      exitArt.beginPath().moveTo(3,0).lineTo(-10,0).moveTo(-5,-5).lineTo(-10,0).lineTo(-5,5).strokePath();
+    };
+    drawExit();exit.add(exitArt).setSize(34,34).setInteractive({useHandCursor:true});
+    exit.on('pointerdown',()=>drawExit(true)).on('pointerout',()=>drawExit()).on('pointerup',()=>{
+      drawExit();if(this.ended||modal||this.scene.isActive('PauseScene'))return;
+      if(tutorial){this.scene.start('StartScene');return;}
+      this.audio.pauseMusic();this.scene.launch('PauseScene');this.scene.pause();
+    });
+    const tutorialUpdate=()=>{
+      if(!tutorial)return;
+      if(this.ended){dim.setVisible(false);guideBox.setVisible(false);guide.setVisible(false);exit.setVisible(false);return;}
+      const next=nextTutorialLesson(lesson,{summons,recharged,kills,casts,evolutions:this.evolutions.ally.size,formation:!!trainingElement&&this.formation('ally',trainingElement)});
+      if(next!==lesson){lesson=next;recharged=0;
+        if(lesson===6&&!finalTraining){this.scene.restart({tutorial:true,tutorialBattle:true,level:1});return;}
+      }
+      // 약한 연습 상대만 생성. 실제 처치 보상 및 전직 기회 누적 규칙은 그대로.
+      if(!this.units.some(u=>u.side==='enemy'&&u.hp>0)){
+        const count=tutorialTargets(lesson,kills,this.evolutionUnlocked('ally'),this.evolutions.ally.size);
+        const front=this.units.filter(u=>u.side==='ally'&&u.hp>0&&u.id!=='owl').sort((a,b)=>a.body.y-b.body.y)[0];
+        const lane=front?.bridgeX??L.river.bridgeXs[0];
+        for(let i=0;i<count;i++){
+          const p={x:lane+(i%2?32:0),y:L.river.y-65-Math.floor(i/2)*34};
+          if(this.spawn(characters[2],p,'enemy')){const target=this.units[this.units.length-1];target.hp=tutorialRules.targetHp;target.maxHp=tutorialRules.targetHp;}
+        }
+      }
+      const selecting=!!tray.selection, spellSelected=tray.selectedSpell>=0;
+      const cardFocus={x:L.cards.x-4,y:L.cards.y-4,w:L.cards.width+8,h:L.cards.height+8};
+      const fieldFocus={x:L.field.x+3,y:bank+radius,w:L.field.width-6,h:allySpawnEnd-bank-radius-3};
+      const unlocked=this.evolutionUnlocked('ally');
+      const evolved=this.evolutions.ally.size;
+      const formed=trainingElement?new Set(this.units.filter(u=>u.hp>0&&u.side==='ally'&&u.element===trainingElement).map(u=>u.id)).size:0;
+      let message='', focus:{x:number;y:number;w:number;h:number}|undefined;
+      switch(lesson){
+        case 0:message=selecting?'소환 · 아군 땅을 터치하세요.':'장수 카드를 터치하거나 위로 드래그하세요.';focus=selecting?fieldFocus:cardFocus;break;
+        case 1:message='엽전 충전 · 소환 비용만큼 엽전이 줄어요.\n엽전이 다시 차오르는 것을 확인하세요.';focus={x:10,y:L.regions.cards.y+2,w:520,h:36};break;
+        case 2:message='자동 전투 · 장수가 적을 알아서 공격해요.\n연습 상대를 처치하세요.';focus={x:L.field.x+3,y:100,w:L.field.width-6,h:bottom-100};break;
+        case 3:message=spellSelected?'병법 · 전장에서 발동 위치를 터치하세요.':'병법 카드를 선택하세요.\n보이지 않으면 장수를 소환해 카드를 순환하세요.';focus=spellSelected?undefined:cardFocus;break;
+        case 4:message=unlocked?'전직 · 카드의 불꽃은 기회 알림이에요.\n별도 화살표 아이콘을 눌러 속성을 선택하세요.':`전직 기회 · 적 3명 처치 (${Math.min(kills,3)}/3)\n장수를 소환해 연습 상대를 처치하세요.`;if(unlocked)focus=cardFocus;break;
+        case 5:message=evolved<3?(unlocked?`진법 · 전직 아이콘을 눌러 ${elementInfo[trainingElement!].name} 선택 (${evolved}/3)`:`진법 · 같은 속성 장수 3종이 필요해요.\n추가 처치로 전직 기회를 얻으세요. (${evolved}/3)`):`진법 · 전직 장수를 새로 소환하세요.\n같은 속성 장수 3종 동시 생존 (${formed}/3)`;if(unlocked||evolved>=3)focus=selecting?fieldFocus:cardFocus;break;
+        case 6:message='입문 실전 · 배운 조작으로 승리하세요.\n적 궁궐을 파괴하세요!';break;
+      }
+      if(lesson<6&&!focus)focus={x:L.field.x+3,y:100,w:L.field.width-6,h:bottom-100};
+      dim.clear().setVisible(!!focus&&!modal);
+      if(focus&&!modal){const {x,y,w,h}=focus;dim.fillStyle(0x000000,.65);
+        dim.fillRect(0,0,L.width,y);
+        dim.fillRect(0,y,x,h);
+        dim.fillRect(x+w,y,L.width-x-w,h);
+        dim.fillRect(0,y+h,L.width,L.height-y-h);
+        dim.lineStyle(3,0xffdb70,.75+.25*Math.sin(this.elapsed/180)).strokeRect(x,y,w,h);}
+      const showGuide=!modal&&(lesson!==6||this.elapsed-this.matchStart<tutorialRules.finalGuideMs);
+      guide.setVisible(showGuide).setText(`${lesson+1}/${tutorialRules.steps}  ${message}`);
+      // 기본 위치는 화면 상단 30%. 좁은 조작 강조 영역과 겹치면 가까운 빈 공간으로 이동.
+      const preferredY=L.height*.3;
+      let guideY=preferredY;
+      if(focus&&preferredY<focus.y+focus.h&&preferredY+guide.height>focus.y){
+        const candidates=[focus.y-guide.height-12,focus.y+focus.h+12]
+          .filter(y=>y>=100&&y+guide.height<=L.cards.y-12)
+          .sort((a,b)=>Math.abs(a-preferredY)-Math.abs(b-preferredY));
+        // 전장 전체가 강조되는 단계는 안내 위치를 유지한다.
+        if(candidates.length)guideY=candidates[0];
+      }
+      guide.setY(guideY);
+      guideBox.clear().setVisible(showGuide);
+      if(showGuide)guideBox.fillStyle(0x000000,.9).fillRoundedRect(guide.x-guide.width/2,guideY,guide.width,guide.height,12);
     };
     this.events.on('update',tutorialUpdate);
-    let start: (Point & {id:number; at:number}) | undefined;
+    let start: (Point & {id:number; at:number; unit:typeof characters[number]|undefined; spellIndex:number}) | undefined;
     const resetTouch=()=>{start=undefined;};
     const down=(p:Phaser.Input.Pointer)=>{
       if(start||modal||this.ended||!p.leftButtonDown())return;
       if(p.y>=Math.max(68,L.field.y)&&p.y<L.cards.y&&inField(p)){
-        start={x:p.x,y:p.y,id:p.id,at:performance.now()};
+        start={x:p.x,y:p.y,id:p.id,at:performance.now(),unit:tray.selection,spellIndex:tray.selectedSpell};
         debugLabel?.setText(`DOWN ${Math.round(p.x)},${Math.round(p.y)} | ${tray.selection?.name??'NO UNIT'}`);
       }
     };
@@ -493,6 +527,7 @@ export class BattleScene extends Phaser.Scene {
       const origin=start;resetTouch();
       if(this.ended||modal)return;
       if(Math.hypot(p.x-origin.x,p.y-origin.y)>24){if(touchDebug)report(p,'TOUCH MOVED');return;}
+      if(origin.unit!==tray.selection||origin.spellIndex!==tray.selectedSpell){if(touchDebug)report(p,'SELECTION CHANGED');return;}
       if(aiming&&tray.selectedSpell>=0){if(inField(p))cast(p);else report(p,'INVALID SPELL ZONE');return;}
       const c=tray.selection;
       if(!c){if(touchDebug)report(p,'NO SELECTION');return;}
@@ -506,7 +541,7 @@ export class BattleScene extends Phaser.Scene {
       if(this.ended)return;
       if(tutorial&&lesson<6)return;
       this.audio.play(result==='승리'?'win':result==='패배'?'lose':'draw');
-      this.ended=true; dim.setVisible(false);guide.setVisible(false);exit.setVisible(false); closeModal();tray.setLocked(true); recharge.paused=true; ai.paused=true; tray.clearSelection(); zone.setVisible(false); ghost.setVisible(false);
+      this.ended=true; this.impact.clear();dim.setVisible(false);guideBox.setVisible(false);guide.setVisible(false);exit.setVisible(false); closeModal();tray.setLocked(true); recharge.paused=true; ai.paused=true; tray.clearSelection(); zone.setVisible(false); ghost.setVisible(false);
       this.tweens.killAll();
       this.add.rectangle(L.width/2,L.height/2,L.width,L.height,0x101f25,0.82).setDepth(20).setInteractive();
       blurBehindModal(this,()=>this.children.list.filter(o=>'depth' in o && Number(o.depth)>=20));
@@ -516,9 +551,49 @@ export class BattleScene extends Phaser.Scene {
       const headline=this.add.text(L.width/2,L.height/2-100,training?'튜토리얼 완료':result,{fontFamily:'궁서, Gungsuh, serif',fontStyle:'bold',fontSize:training?'48px':'112px',color:win?'#f6d477':lose?'#e17c69':'#d4d8dc',stroke:win?'#79501e':lose?'#642822':'#555b62',strokeThickness:3,padding:{top:12,bottom:12}}).setOrigin(.5).setDepth(22).setAlpha(0);
       const fit=Math.min(1,L.width*.70/headline.width);headline.setScale(fit*(win?1.35:lose?1.12:1));this.tweens.add({targets:headline,alpha:1,scaleX:fit,scaleY:fit,duration:win?500:650,ease:win?'Cubic.Out':'Sine.Out'});this.tweens.add({targets:splash,alpha:1,duration:550});
 
-      const retry=this.add.rectangle(L.width/2,L.height/2+35,240,64,0xd7bb72).setDepth(21).setInteractive({useHandCursor:true});
-      this.add.text(L.width/2,L.height/2+35,'재대전',{fontFamily:battleTheme.font,fontSize:'26px',color:'#192f36'}).setOrigin(0.5).setDepth(22);
-      retry.on('pointerup',()=>this.scene.start('StartScene'));
+      const progress=recordResult(readDifficultyProgress(),level,result,tutorial);
+      const saved=win&&(tutorial||!campaign)?saveDifficultyProgress(progress):true;
+      const recommended=recommendedDifficulty(progress);
+      let campaignSaved=true, advanced:Checkpoint|null=null;
+      let info=training?'모든 훈련을 마쳤습니다.':tutorial?'입문 실전에 다시 도전하세요.':`LV.${level} ${policy.name} · 누적 ${progress.wins[level]}승`;
+      if(campaign){
+        const towers=this.buildings.filter(b=>b.side==='enemy'&&b.kind==='tower'&&b.hp<=0).length;
+        const updated=finishStage(readCampaign(),campaign,win?'승리':lose?'패배':'무승부',kills,towers);
+        campaignSaved=saveCampaign(updated);advanced=updated.active;
+        const score=win?advanced?.score??campaign.score:campaign.score;
+        info=win?`${stageLabel(campaign.stage)} 돌파 · +${(score-campaign.score).toLocaleString('ko-KR')}점\n누적 ${score.toLocaleString('ko-KR')}점`:`${stageLabel(campaign.stage)} 도전 종료 · ${campaign.stage-1}단계 돌파\n최종 ${score.toLocaleString('ko-KR')}점 · 최고 ${(updated.best?.score??0).toLocaleString('ko-KR')}점`;
+      }
+      this.add.text(270,462,info+(saved&&campaignSaved?'':' · 세션 기록'),{fontFamily:battleTheme.font,fontSize:'18px',align:'center',color:'#f1e8cf'}).setOrigin(.5).setDepth(22);
+      let navigating=false;
+      const resultButton=(y:number,label:string,action:()=>void,gold=false)=>{
+        const bg=this.add.rectangle(270,y,290,56,gold?0xd7bb72:0x25374c).setStrokeStyle(1,0xd7bb72).setDepth(21).setInteractive({useHandCursor:true});
+        this.add.text(270,y,label,{fontFamily:battleTheme.font,fontSize:'21px',color:gold?'#192f36':'#ffffff'}).setOrigin(.5).setDepth(22);
+        bg.once('pointerup',()=>{if(navigating)return;navigating=true;action();});
+      };
+      if(training){
+        resultButton(535,'확인',()=>this.scene.start('StartScene',{campaign:true}),true);
+        resultButton(601,'닫기',()=>this.scene.start('StartScene'));
+      }else if(tutorial){
+        resultButton(535,'다시 도전',()=>this.scene.restart({tutorial:true,tutorialBattle:true,level:1}),true);
+        resultButton(601,'홈으로',()=>this.scene.start('StartScene'));
+      }else if(campaign){
+        if(win&&advanced){
+          const next=advanced;
+          resultButton(535,'다음 단계',()=>this.scene.restart({deck:[...deck],campaign:next,level:stageLevel(next.stage)}),true);
+          resultButton(601,'홈으로',()=>this.scene.start('StartScene'));
+        }else{
+          resultButton(535,'다시 도전',()=>this.scene.start('StartScene',{campaign:true}),true);
+          resultButton(601,'홈으로',()=>this.scene.start('StartScene'));
+        }
+      }else if(win&&recommended!==undefined&&recommended!==level){
+        resultButton(520,`LV.${recommended} 도전`,()=>this.scene.restart({deck:[...deck],level:recommended}),true);
+        resultButton(586,'재대전',()=>this.scene.restart({deck:[...deck],level}));
+        resultButton(652,'난이도 선택',()=>this.scene.start('StartScene',{difficulty:true}));
+      }else{
+        resultButton(520,'재대전',()=>this.scene.restart({deck:[...deck],level}),true);
+        resultButton(586,'홈으로',()=>this.scene.start('StartScene'));
+      }
+
     };
     const announced=new Set<number>();
     const clock = () => { const seconds=Math.max(0,Math.ceil((180000-(this.elapsed-this.matchStart))/1000)); hud.setTime(this.practice?'연습':`${Math.floor(seconds/60).toString().padStart(2,'0')}:${(seconds%60).toString().padStart(2,'0')}`,!this.practice&&seconds<=30);
@@ -552,7 +627,7 @@ export class BattleScene extends Phaser.Scene {
     let [hp,attack,range,interval] = stats[c.id];
     hp=Math.round(hp*(c.id==='boar'?1:1.2)); attack*=.8;
     const element=this.element(c.id,side);
-    if(element){attack*=1.2;hp*=1.2;}
+    if(element){attack*=EB.commonBoost;hp*=EB.commonBoost;}
     
     
     attack=Math.round(attack);hp=Math.round(hp);
@@ -561,7 +636,7 @@ export class BattleScene extends Phaser.Scene {
     let sprite:Phaser.GameObjects.Image|undefined;
     if(c.id==='bear'||c.id==='tiger'||c.id==='fox'||c.id==='rabbit'||c.id==='cat'||c.id==='owl'||c.id==='boar'||c.id==='deer'){g.clear().fillStyle(0x17282d,.25).fillEllipse(0,8,30,12);sprite=this.add.image(0,-15,`${c.id}-walk`,side==='ally'?4:0).setDisplaySize(57,57);body.add(sprite);}
     const bar = this.add.graphics(); body.add(bar);
-    this.units.push({body,art:g,bar,sprite,facing:side==='ally'?6:0,walkPhase:0,path,spawnBridge:bridge,bridgeX:bridge,speed:speeds[c.id]*.7*(c.id==='boar'?3.75:1)*(c.id==='boar'&&element==='lightning'?1.35:1),shield:c.id==='bear'&&element==='water'?hp*.2:c.id==='boar'&&element==='nature'?hp*.15:0,side,hp,maxHp:hp,attack,range,interval,next:0,id:c.id,element,slowUntil:0,cost:this.cost(c,side)});
+    this.units.push({body,art:g,bar,sprite,facing:side==='ally'?6:0,walkPhase:0,path,spawnBridge:bridge,bridgeX:bridge,speed:speeds[c.id]*.7*(c.id==='boar'?3.75:1)*evolutionMoveRate(c.id,element),shield:evolutionShield(c.id,element,hp),side,hp,maxHp:hp,attack,range,interval,next:0,id:c.id,element,slowUntil:0,cost:this.cost(c,side)});
     this.audio.play('spawn');
     body.setScale(0.2); this.tweens.add({targets:body,scale:1.5,duration:180});
     return true;
@@ -580,22 +655,65 @@ export class BattleScene extends Phaser.Scene {
     g.fillStyle(0x547282).fillEllipse(-4,-8,3,5).fillEllipse(4,-8,3,5).fillCircle(0,-2,2);
     this.tweens.add({targets:g,y:y-48,alpha:0,duration:950,ease:'Sine.easeOut',onComplete:()=>g.destroy()});
   }
-  private damageLabels = new Map<Unit|Building, {text:Phaser.GameObjects.Text; amount:number; at:number}>();
-  private floating(target:Unit|Building, amount:number):void {
-    const pos='body' in target?target.body:target;
-    const old=this.damageLabels.get(target);
-    const total=old&&this.elapsed-old.at<180&&Math.sign(old.amount)===Math.sign(amount)?old.amount+amount:amount;
-    if(old){this.tweens.killTweensOf(old.text);old.text.destroy();}
-    const text=this.add.text(pos.x,pos.y-35,`${total>0?'+':''}${total}`,{fontFamily:battleTheme.font,fontSize:'20px',fontStyle:'bold',color:total>0?'#ffdf45':'#ff4949',stroke:'#182825',strokeThickness:4}).setOrigin(.5).setDepth(12);
-    this.damageLabels.set(target,{text,amount:total,at:this.elapsed});
-    this.tweens.add({targets:text,y:text.y-22,alpha:0,duration:850,onComplete:()=>{if(this.damageLabels.get(target)?.text===text)this.damageLabels.delete(target);text.destroy();}});
+  private damageLabels = new Map<Unit|Building, {text:Phaser.GameObjects.Text; amount:number; at:number;kind:FeedbackKind}>();
+  getFeedbackMode():FeedbackMode{return this.feedbackMode;}
+  setFeedbackMode(mode:FeedbackMode):void{
+    this.feedbackMode=mode;
+    for(const [target,label] of this.damageLabels)if(!shouldShowDamage(mode,label.kind)){this.tweens.killTweensOf(label.text);label.text.destroy();this.damageLabels.delete(target);}
   }
-  private hurt(target:Unit|Building, amount:number, hitKind: 'normal'|'spell' = 'normal'):void {
-    if(this.practice&&('refresh' in target||target.side==='ally'))return;
-    if('body' in target&&target.shield){const absorbed=Math.min(target.shield,amount);target.shield-=absorbed;amount-=absorbed;}
-    const actual=Math.min(target.hp,Math.round(amount*('refresh' in target?(hitKind==='spell'?1:2):this.protectedBy(target,'march') ? .2:1)));if(actual<=0)return;
-    target.hp-=actual;this.floating(target,-actual);this.audio.play('refresh' in target&&target.hp<=0?'collapse':'hit');
-    if('refresh' in target){target.refresh();if(target.hp>0)target.hitFlash(this.elapsed,hitKind==='spell'?0xff4949:actual>=300?0xffdf45:0xffffff);}else {if(target.sprite)target.hitUntil=this.elapsed+220;target.art.setAlpha(.35);this.tweens.add({targets:target.art,alpha:1,duration:150});}
+  private feedbackVisible(target:Unit|Building){return !('body' in target&&target.side==='enemy'&&this.hidden(target));}
+  private floating(target:Unit|Building, amount:number,kind:FeedbackKind='normal'):void {
+    if(!shouldShowDamage(this.feedbackMode,kind)||!this.feedbackVisible(target)||!amount)return;
+    const pos='body' in target?target.body:target,old=this.damageLabels.get(target);
+    if(!old&&this.damageLabels.size>=I.maxLabels){
+      if(kind!=='special'&&kind!=='spell'&&kind!=='heal')return;
+      const low=[...this.damageLabels].find(([,v])=>v.kind==='normal'||v.kind==='dot'||v.kind==='spellDot'||v.kind==='regen');
+      if(!low)return;
+      this.tweens.killTweensOf(low[1].text);low[1].text.destroy();this.damageLabels.delete(low[0]);
+    }
+    const strong=kind==='special'||kind==='spell';
+    const total=old&&old.kind===kind&&this.elapsed-old.at<I.labelMergeMs&&Math.sign(old.amount)===Math.sign(amount)?old.amount+amount:amount;
+    if(old){this.tweens.killTweensOf(old.text);old.text.destroy();}
+    const color=total>0?'#8ff3a6':strong?'#ffda77':'#fff0de';
+    const size=total>0?I.healLabelSize:strong?I.specialLabelSize:I.normalLabelSize;
+    const text=this.add.text(pos.x,pos.y-43,`${total>0?'+':''}${total}`,{fontFamily:battleTheme.font,fontSize:`${size}px`,fontStyle:'bold',color,stroke:'#182825',strokeThickness:3}).setOrigin(.5).setDepth(12);
+    this.damageLabels.set(target,{text,amount:total,at:this.elapsed,kind});
+    this.tweens.add({targets:text,y:text.y-(strong?24:17),alpha:0,duration:I.labelDuration,onComplete:()=>{if(this.damageLabels.get(target)?.text===text)this.damageLabels.delete(target);text.destroy();}});
+  }
+  private playImpact(target:Unit|Building,kind:ImpactKind,source?:Point,color?:number):void{
+    if(!this.feedbackVisible(target))return;
+    const p='body' in target?target.body:target;
+    const angle=source?Math.atan2(p.y-source.y,p.x-source.x):0;
+    if('body' in target){
+      const strong=kind==='special'||kind==='spell';
+      const cue=kind==='status';
+      if(cue){if(this.elapsed-(target.lastCue??-Infinity)<I.cueThrottle)return;target.lastCue=this.elapsed;}
+      else {
+        if(kind==='normal'&&this.elapsed-(target.lastImpact??-Infinity)<I.normalThrottle)return;
+        target.lastImpact=this.elapsed;
+        // 이동 좌표가 아니라 스프라이트만 반동시킨다.
+        if(kind!=='shield'&&(strong||!target.impactStrong||this.elapsed-(target.impactAt??-Infinity)>=I.specialDuration)){target.impactAt=this.elapsed;target.impactAngle=angle;target.impactStrong=strong;}
+      }
+    }
+    this.impact.play({x:p.x,y:p.y-('body' in target?13:4)},kind,angle,color);
+  }
+  private hurt(target:Unit|Building, amount:number, hitKind: 'normal'|'spell' = 'normal',feedback:FeedbackKind=hitKind==='spell'?'spell':'normal',source?:Point,color?:number):number {
+    if(this.practice&&('refresh' in target||target.side==='ally'))return 0;
+    if('body' in target&&target.shield){const absorbed=Math.min(target.shield,amount);target.shield-=absorbed;amount-=absorbed;if(absorbed>0)this.playImpact(target,'shield',source);}
+    const actual=Math.min(target.hp,Math.round(amount*('refresh' in target?(hitKind==='spell'?1:2):this.protectedBy(target,'march') ? SB.march.damageFactor:1)));if(actual<=0)return 0;
+    target.hp-=actual;this.floating(target,-actual,feedback);
+    const strong=feedback==='special'||feedback==='spell';
+    const periodic=feedback==='dot'||feedback==='spellDot';
+    if(!periodic){this.playImpact(target,feedback==='spell'?'spell':strong?'special':'normal',source,strong?color:undefined);this.audio.play('refresh' in target&&target.hp<=0?'collapse':strong?'specialHit':'hit');}
+    else if('refresh' in target&&target.hp<=0)this.audio.play('collapse');
+    if('refresh' in target){target.refresh();if(target.hp>0)target.hitFlash(this.elapsed,strong?0xffdf79:periodic?0xffa877:0xffffff);}
+    else if(!periodic){if(target.sprite)target.hitUntil=Math.max(target.hitUntil??0,this.elapsed+220);target.art.setAlpha(.6);this.tweens.add({targets:target.art,alpha:1,duration:120});}
+    return actual;
+  }
+  private spriteRecoil(u:Unit,x:number,y:number){
+    const sprite=u.sprite;if(!sprite)return;
+    const offset=recoilOffset(this.elapsed,u.impactAt??-Infinity,u.impactAngle??0,!!u.impactStrong);
+    sprite.setPosition(x+offset.x,y+offset.y);
   }
   private effect(u:Unit,target:Unit|Building):void {
     this.audio.play(u.id);
@@ -652,7 +770,7 @@ export class BattleScene extends Phaser.Scene {
         },onComplete:()=>{
           arrow.destroy();
           if(target.hp<=0||this.hidden(target)||this.fogged(target.body)||this.fogged(b))return;
-          if(!this.ended){this.audio.play('tower');this.hurt(target,palace?64:80);}
+          if(!this.ended){this.audio.play('tower');this.hurt(target,palace?64:80,'normal','normal',origin);}
         }});
       }
     }
@@ -662,11 +780,11 @@ export class BattleScene extends Phaser.Scene {
     const back=(u.facing??0)===6;
     if(u.id==='tiger'||u.id==='fox'||u.id==='rabbit'||u.id==='cat'||u.id==='owl'||u.id==='boar'||u.id==='deer'){
       let motion='idle',frame=Math.floor(this.elapsed/350)%4, rear=back;
-      if(this.elapsed<(u.hitUntil??0)) {motion='hit';frame=Math.min(3,Math.floor((220-((u.hitUntil??0)-this.elapsed))/55));}
-      else if(this.elapsed<(u.attackUntil??0)){motion='attack';rear=u.attackFacing===6;frame=Math.min(3,Math.floor((360-((u.attackUntil??0)-this.elapsed))/90));}
+      if(this.elapsed<(u.hitUntil??0)) {motion='hit';frame=Math.min(3,Math.max(0,Math.floor((220-((u.hitUntil??0)-this.elapsed))/55)));}
+      else if(this.elapsed<(u.attackUntil??0)){motion='attack';rear=u.attackFacing===6;frame=Math.min(3,Math.max(0,Math.floor((360-((u.attackUntil??0)-this.elapsed))/90)));}
       else if(moving){motion='walk';frame=Math.floor((u.walkPhase??0)/6)%4;}
       sprite.setTexture(`${u.id}-${motion}`,(rear?4:0)+frame);
-      sprite.setDisplaySize(57,57);sprite.setPosition(0,-15);return;
+      sprite.setDisplaySize(57,57);this.spriteRecoil(u,0,-15);return;
     }
     let size=57, foot=246;
     if(this.elapsed<(u.attackUntil??0)){
@@ -686,7 +804,7 @@ export class BattleScene extends Phaser.Scene {
     else {sprite.setTexture('bear-idle',(back?4:0)+Math.floor(this.elapsed/350)%4);size=60;foot=240;}
     sprite.setDisplaySize(size,size);
     // Keep the ground contact aligned with the approved walk frames.
-    sprite.setPosition(0,-15+(246-128)*57/256-(foot-128)*size/256);
+    this.spriteRecoil(u,0,-15+(246-128)*57/256-(foot-128)*size/256);
   }
   private chooseBridge(p:Point,_side:Unit['side'],exclude?:Unit):number {
     return exclude?.spawnBridge??L.river.bridgeXs[p.x<L.field.x+L.field.width/2?0:1];
@@ -750,7 +868,7 @@ export class BattleScene extends Phaser.Scene {
     for(const b of this.buildings)b.updateFlash(this.elapsed);
     for(const u of this.units){
       if(u.id!=='owl'||u.hp<=0)continue;
-      const supported=this.units.some(v=>v.side===u.side&&v.id!=='owl'&&v.hp>0&&Math.hypot(v.body.x-u.body.x,v.body.y-u.body.y)<=u.range);
+      const supported=this.units.some(v=>v.side===u.side&&v.id!=='owl'&&v.hp>0&&Math.hypot(v.body.x-u.body.x,v.body.y-u.body.y)<=124);
       if(supported){u.unsupportedSince=undefined;continue;}
       u.unsupportedSince??=this.elapsed;
       if(this.elapsed-u.unsupportedSince>=20000){u.retired=true;u.hp=0;}
@@ -761,7 +879,7 @@ export class BattleScene extends Phaser.Scene {
     const attackable=(u:Unit)=>this.units.filter(v=>v.side!==u.side&&v.hp>0&&!this.hidden(v)&&!this.fogged(u.body)&&!this.fogged(v.body)&&Math.hypot(v.body.x-u.body.x,v.body.y-u.body.y)<=u.range+24).sort((a,b)=>Math.hypot(a.body.x-u.body.x,a.body.y-u.body.y)-Math.hypot(b.body.x-u.body.x,b.body.y-u.body.y));
     const reachableBuilding=(u:Unit)=>this.buildings.find(b=>b.side!==u.side&&b.hp>0&&!this.fogged(u.body)&&!this.fogged(b)&&(u.id!=='boar'||b===this.boarTarget(u))&&Math.hypot(Math.max(0,Math.abs(b.x-u.body.x)-b.width/2),Math.max(0,Math.abs(b.y-u.body.y)-b.height/2))<=u.range+radius);
     for(const u of this.units){
-      u.combatHold=u.hp>0&&(u.id==='owl'?this.units.some(v=>v!==u&&v.id!=='owl'&&v.side===u.side&&v.hp>0&&v.hp<v.maxHp&&Math.hypot(v.body.x-u.body.x,v.body.y-u.body.y)<=u.range):((u.id!=='boar'&&attackable(u).length>0)||!!reachableBuilding(u)));
+      u.combatHold=u.hp>0&&(u.id==='owl'?this.units.some(v=>canReceiveOwlCare(u,v,this.elapsed,this.burns.has(v))&&Math.hypot(v.body.x-u.body.x,v.body.y-u.body.y)<=u.range):((u.id!=='boar'&&attackable(u).length>0)||!!reachableBuilding(u)));
     }
     for (const u of this.units) {
       if(u.hp<=0) continue;
@@ -771,22 +889,28 @@ export class BattleScene extends Phaser.Scene {
       if(u.id==='boar'&&this.boarCross(u))continue;
       const distance=(p:Point)=>Math.hypot(p.x-u.body.x,p.y-u.body.y);
       const foes=this.units.filter(v=>v.side!==u.side&&v.hp>0&&!this.hidden(v)).sort((a,b)=>distance(a.body)-distance(b.body));
-      if(u.id==='cat'&&u.element==='lightning'&&this.hidden(u)&&this.elapsed>=(u.skillReady??0)){const v=foes.find(v=>distance(v.body)<=90&&((u.body.y< L.river.y-radius&&v.body.y<L.river.y-radius)||(u.body.y>bank+radius&&v.body.y>bank+radius)));if(v){const d=distance(v.body);if(d>35){const p={x:v.body.x+(u.body.x-v.body.x)*30/d,y:v.body.y+(u.body.y-v.body.y)*30/d};if(valid(p,this.buildings)){u.body.setPosition(p.x,p.y);u.skillReady=this.elapsed+4000;}}}}
+      if(u.id==='cat'&&u.element==='lightning'&&this.hidden(u)&&this.elapsed>=(u.skillReady??0)){
+        for(const v of foes){
+          if(this.fogged(u.body)||this.fogged(v.body))continue;
+          const p=blinkDestination(u,v,L.river.y,bank,radius,(p,land)=>valid(p,this.buildings,land)&&!this.units.some(w=>w!==u&&w.hp>0&&Math.hypot(w.body.x-p.x,w.body.y-p.y)<25));
+          if(p){u.body.setPosition(p.x,p.y);this.playImpact(u,'status',undefined,elementInfo.lightning.color);u.skillReady=this.elapsed+EB.cat.blinkCooldown;u.path=[];u.chase=undefined;this.recoverRoute(u);break;}
+        }
+      }
       const detectable=foes.filter(v=>distance(v.body)<=Math.max(v.id==='owl'?190:115,u.range+35)&&!this.fogged(u.body)&&!this.fogged(v.body));
       const pursuit=u.id==='boar'||u.id==='owl'?undefined:(u.id==='cat'?detectable.find(v=>['rabbit','fox','owl','deer'].includes(v.id))??detectable[0]:detectable[0]);
       const inReach=u.id==='boar'||u.id==='owl'?[]:attackable(u);
-      const enemy=u.id==='cat'?(inReach.find(v=>['rabbit','fox','owl','deer'].includes(v.id))??inReach[0]):inReach[0];
+      const enemy=u.id==='cat'?(inReach.find(v=>['rabbit','fox','owl','deer'].includes(v.id))??inReach.at(0)):inReach.at(0);
       const building=this.buildings.filter(b=>b.side!==u.side&&b.hp>0&&!this.fogged(u.body)&&!this.fogged(b)&&(u.id!=='boar'||b===this.boarTarget(u))).find(b=>Math.hypot(Math.max(0,Math.abs(b.x-u.body.x)-b.width/2),Math.max(0,Math.abs(b.y-u.body.y)-b.height/2))<=u.range+radius);
       if(u.id==='owl'){
-        const friend=this.units.filter(v=>v!==u&&v.id!=='owl'&&v.side===u.side&&v.hp>0&&v.hp<v.maxHp&&distance(v.body)<=u.range).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
-        if(friend){u.combatHold=true;u.laneReason="heal";u.idleAnchor=undefined;u.art.y=0;if(_time>=u.next){u.next=_time+this.boostedInterval(u);u.attackUntil=this.elapsed+360;u.facing=friend.body.y<u.body.y?6:0;u.attackFacing=u.facing;const amount=Math.min(Math.round(80*(u.element?1.2:1)*(u.element==='fire'?1.15:1)*(friend.hp/friend.maxHp<=.3?1.5:1)),friend.maxHp-friend.hp);this.healUnit(friend,amount);if(u.element==='fire')friend.buffUntil=this.elapsed+3000;if(u.element==='water'){friend.slowUntil=0;friend.deepSlowUntil=0;friend.curseUntil=0;friend.stunUntil=0;friend.rootUntil=0;friend.healBlockUntil=0;friend.weakenUntil=0;friend.armorUntil=0;this.burns.delete(friend);}if(u.element==='nature')for(const v of this.nearby(friend,friend.side,55))if(v.id!=='owl')this.healUnit(v,amount*.5);this.audio.play('owl');const ring=this.add.graphics().setDepth(5).setPosition(friend.body.x,friend.body.y);ring.lineStyle(4,0x85e85a).strokeCircle(0,0,22).lineBetween(-8,0,8,0).lineBetween(0,-8,0,8);this.tweens.add({targets:ring,scale:2,alpha:0,duration:500,onComplete:()=>ring.destroy()});}this.bearMotion(u);continue;}
+        const friend=this.units.filter(v=>canReceiveOwlCare(u,v,this.elapsed,this.burns.has(v))&&distance(v.body)<=u.range).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
+        if(friend){u.combatHold=true;u.laneReason="heal";u.idleAnchor=undefined;u.art.y=0;if(_time>=u.next){u.next=_time+this.boostedInterval(u);u.attackUntil=this.elapsed+360;u.facing=friend.body.y<u.body.y?6:0;u.attackFacing=u.facing;if(u.element==='water'){cleanseOwlTarget(friend);this.burns.delete(friend);}this.healUnit(friend,owlHealAmount(u,friend));if(u.element==='fire')friend.buffUntil=this.elapsed+EB.owl.buff;this.audio.play('owl');const ring=this.add.graphics().setDepth(5).setPosition(friend.body.x,friend.body.y);ring.lineStyle(4,0x85e85a).strokeCircle(0,0,22).lineBetween(-8,0,8,0).lineBetween(0,-8,0,8);this.tweens.add({targets:ring,scale:2,alpha:0,duration:500,onComplete:()=>ring.destroy()});}this.bearMotion(u);continue;}
         const allies=this.units.filter(v=>v!==u&&v.side===u.side&&v.hp>0&&v.id!=='owl').sort((a,b)=>distance(a.body)-distance(b.body));
-        const support=allies.find(v=>v.hp<v.maxHp)??allies[0];
+        const support=allies.find(v=>canReceiveOwlCare(u,v,this.elapsed,this.burns.has(v)))??allies[0];
         const here={x:u.body.x,y:u.body.y};
         const threat=foes.find(v=>distance(v.body)<55);
         let goal:Point;let pace=1;
         if(threat){const d=Math.max(1,distance(threat.body));goal={x:here.x+(here.x-threat.body.x)*50/d,y:here.y+(here.y-threat.body.y)*50/d};u.idleAnchor=undefined;}
-        else if(support){goal={x:support.body.x,y:support.body.y+(u.side==='ally'?1:-1)*75};u.idleAnchor=undefined;}
+        else if(support){goal={x:support.body.x,y:support.body.y+(u.side==='ally'?1:-1)*34};u.idleAnchor=undefined;}
         else{u.idleAnchor??=here;const phase=this.elapsed/1800;goal={x:u.idleAnchor.x+Math.cos(phase)*24,y:u.idleAnchor.y+Math.sin(phase)*18};pace=.4;}
         const land=(p:Point)=>p.y>=bank+radius?'ally':p.y<=L.river.y-radius?'enemy':undefined;
         const from=land(here),to=land(goal);
@@ -835,7 +959,7 @@ export class BattleScene extends Phaser.Scene {
         u.stalledMs=0;
         u.art.y=0;
         if(u.sprite){const pos='body' in target?target.body:target;u.facing=pos.y<u.body.y?6:0;}
-        if(_time>=u.next){u.next=_time+this.boostedInterval(u);if(u.id==='cat'){u.ambush=this.hidden(u);u.revealUntil=this.elapsed+(u.element==='water'?1500:3000);}if(u.sprite){u.attackUntil=this.elapsed+360;u.attackFacing=u.facing;}this.effect(u,target);}
+        if(_time>=u.next){u.next=_time+this.boostedInterval(u);if(u.id==='cat'){u.ambush=this.hidden(u);u.revealUntil=this.elapsed+assassinReveal(u.element);}if(u.sprite){u.attackUntil=this.elapsed+360;u.attackFacing=u.facing;}this.effect(u,target);}
         // A firing ranged unit on the bank yields the entrance sideways, never into the river.
         if(ranged(u)&&this.elapsed>=(u.rootUntil??0)){
           const entry=u.side==='ally'?bank+radius:L.river.y-radius;
@@ -848,7 +972,7 @@ export class BattleScene extends Phaser.Scene {
               const x=u.body.x+sign*step,y=u.body.y;
               if(Math.abs(x-bx)<=Math.abs(u.body.x-bx)&&Math.abs(u.body.x-bx)>1)continue;
               if(x<L.field.x+radius||x>L.field.x+L.field.width-radius)continue;
-              const reach=Math.hypot(x-target.body.x,y-target.body.y)<=u.range+24;
+              const reach='body' in target?Math.hypot(x-target.body.x,y-target.body.y)<=u.range+24:Math.hypot(Math.max(0,Math.abs(x-target.x)-target.width/2),Math.max(0,Math.abs(y-target.y)-target.height/2))<=u.range+radius;
               if(!reach||this.buildings.some(b=>b.hp>0&&Math.abs(x-b.x)<b.width/2+radius&&Math.abs(y-b.y)<b.height/2+radius)||this.units.some(v=>v!==u&&v.hp>0&&Math.hypot(x-v.body.x,y-v.body.y)<29&&Math.hypot(x-v.body.x,y-v.body.y)<distance(v.body)))continue;
               u.body.x=x;u.laneReason="combat-yield";break;
             }
@@ -950,7 +1074,7 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     this.defend(_time);
-    for(const u of this.units){if(u.hp<=0){if(u.retired){this.refund(u);const glow=this.add.graphics().setPosition(u.body.x,u.body.y).setDepth(6);glow.fillStyle(0x85e85a,.65).fillCircle(0,0,18);this.tweens.add({targets:glow,alpha:0,scale:2,duration:450,onComplete:()=>glow.destroy()});}else{this.reward(u);this.deathGhost(u.body.x,u.body.y);}u.body.destroy();continue;}u.body.setDepth(worldDepth(u.body.y+12));u.body.setAlpha(u.unsupportedSince!==undefined?Math.max(.15,Math.min(1,(20000-(this.elapsed-u.unsupportedSince))/5000)):this.hidden(u)?(u.side==='ally'?.35:0):1);u.bar.clear();if(u.element&&this.formation(u.side,u.element))u.bar.lineStyle(2,elementInfo[u.element].color,.85).strokeEllipse(0,8,34,15);const barY=u.sprite?-47:-23;u.bar.fillStyle(0x17282d).fillRoundedRect(-14,barY,28,5,2);u.bar.fillStyle(u.side==='ally'?0x3475b5:0xb63c39).fillRoundedRect(-13,barY+1,26*Math.max(0,u.hp/u.maxHp),3,Math.min(1.5,13*Math.max(0,u.hp/u.maxHp)));if(u.element)this.drawElementMark(u.bar,u.element,-20,barY+2);if(this.elapsed<(u.stunUntil??0)){for(let i=0;i<3;i++){const a=this.elapsed/180+i*Math.PI*2/3,x=Math.cos(a)*18,y=barY-10+Math.sin(a)*5;u.bar.fillStyle(0xffdf45);u.bar.fillPoints(Array.from({length:10},(_,j)=>new Phaser.Math.Vector2(x+Math.cos(j*Math.PI/5-Math.PI/2)*(j%2?2:5),y+Math.sin(j*Math.PI/5-Math.PI/2)*(j%2?2:5))),true);}}}
+    for(const u of this.units){if(u.hp<=0){if(u.retired){this.refund(u);const glow=this.add.graphics().setPosition(u.body.x,u.body.y).setDepth(6);glow.fillStyle(0x85e85a,.65).fillCircle(0,0,18);this.tweens.add({targets:glow,alpha:0,scale:2,duration:450,onComplete:()=>glow.destroy()});}else{this.reward(u);this.deathGhost(u.body.x,u.body.y);}u.body.destroy();continue;}u.body.setDepth(worldDepth(u.body.y+12));u.body.setAlpha(u.unsupportedSince!==undefined?Math.max(.15,Math.min(1,(20000-(this.elapsed-u.unsupportedSince))/5000)):this.hidden(u)?(u.side==='ally'?.35:0):1);u.bar.clear();if(u.element&&this.formation(u.side,u.element))u.bar.lineStyle(2,elementInfo[u.element].color,.85).strokeEllipse(0,8,34,15);const barY=u.sprite?-47:-23;u.bar.fillStyle(0x17282d).fillRoundedRect(-14,barY,28,5,2);u.bar.fillStyle(u.side==='ally'?0x3475b5:0xb63c39).fillRoundedRect(-13,barY+1,26*Math.max(0,u.hp/u.maxHp),3,Math.min(1.5,13*Math.max(0,u.hp/u.maxHp)));if(u.element)this.drawElementMark(u.bar,u.element,-20,barY+2);if(this.burns.has(u))this.drawElementMark(u.bar,u.dotVisual??'fire',20,barY+2);if(this.elapsed<(u.stunUntil??0)){for(let i=0;i<3;i++){const a=this.elapsed/180+i*Math.PI*2/3,x=Math.cos(a)*18,y=barY-10+Math.sin(a)*5;u.bar.fillStyle(0xffdf45);u.bar.fillPoints(Array.from({length:10},(_,j)=>new Phaser.Math.Vector2(x+Math.cos(j*Math.PI/5-Math.PI/2)*(j%2?2:5),y+Math.sin(j*Math.PI/5-Math.PI/2)*(j%2?2:5))),true);}}}
     this.units=this.units.filter(u=>u.hp>0);
     this.formationHud.setFormations(elements.map(e=>new Set(this.units.filter(u=>u.side==='ally'&&u.element===e).map(u=>u.id)).size));
     if(this.practice)return;
