@@ -24,12 +24,17 @@ test('interrupt keeps checkpoint; defeated stage yields no points and closes run
  assert.equal(lose.best.score,1140);
  const next=startCampaign(lose);assert.deepEqual(next.active,{stage:1,score:0});assert.equal(next.best.score,1140);
 });
-test('draw ends challenge, invalid storage rejected, exact 6+2 unique deck',()=>{
+test('draw ends challenge, invalid storage rejected, any eight unique cards',()=>{
  const p=startCampaign(emptyCampaign());
  assert.equal(finishStage(p,p.active,'무승부',10,0).active,null);
  assert.equal(normalizeCampaign({version:2,active:{stage:99,score:999}}).active,null);
  assert.equal(normalizeCampaign({version:1,active:{stage:0,score:-1}}).active,null);
  assert.ok(validDeck([0,1,2,3,4,5,8,9]));
- assert.equal(validDeck([0,1,2,3,4,5,6,8]),false);
+ for(let units=0;units<=8;units++){
+  const deck=[...Array.from({length:units},(_,i)=>i),...Array.from({length:8-units},(_,i)=>i+8)];
+  assert.ok(validDeck(deck),`units=${units}`);
+ }
+ assert.equal(validDeck([0,1,2,3,4,5,6]),false);
+ assert.equal(validDeck([0,1,2,3,4,5,6,16]),false);
  assert.equal(validDeck([0,1,2,3,4,5,8,8]),false);
 });

@@ -37,5 +37,5 @@ export function finishStage(state:CampaignState,current:Checkpoint,result:'ìŠ¹ë¦
  return {...p,active:null,last:finished,best:better(finished,p.best)?finished:p.best};
 }
 export function validDeck(deck:readonly number[]):boolean{
- return deck.length===8&&new Set(deck).size===8&&deck.every(i=>Number.isInteger(i)&&i>=0&&i<16)&&deck.filter(i=>i<8).length===6;
+ return deck.length===8&&new Set(deck).size===8&&deck.every(i=>Number.isInteger(i)&&i>=0&&i<16);
 }
